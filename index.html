@@ -1,88 +1,1337 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#080b18">
-<title>NEON DODGE</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neha Sarees - Wrong Customer Manager</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080b18;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;touch-action:none}
-#game{display:block;width:100%;height:100%;background:#080b18}
-.ui{position:absolute;inset:0;pointer-events:none}
-.top{display:flex;justify-content:space-between;padding:18px 20px;font-weight:800;letter-spacing:1px;text-shadow:0 0 12px #00e5ff}
-.score{font-size:25px}.best{font-size:12px;color:#9aa8ca;margin-top:4px;text-align:right}
-.brand{font-size:15px;color:#b9c8ff}
-.center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:88%;max-width:360px;text-align:center;pointer-events:auto}
-h1{font-size:42px;line-height:.95;margin:0 0 12px;letter-spacing:2px;color:#fff;text-shadow:0 0 24px #00d9ff}
-.sub{color:#aab8d8;font-size:14px;line-height:1.6;margin:14px 0 24px}
-button{border:0;border-radius:14px;padding:15px 26px;font-size:16px;font-weight:800;color:#06101b;background:linear-gradient(135deg,#00e5ff,#78ffcf);box-shadow:0 8px 25px #00d9ff33;cursor:pointer}
-small{display:block;color:#6f7e9f;margin-top:18px;font-size:11px;letter-spacing:1px}
-.hidden{display:none}
-#pause{position:absolute;right:16px;top:75px;pointer-events:auto;background:#18223a;color:#dce7ff;padding:9px 12px;border-radius:10px;font-size:12px}
-#hint{position:absolute;bottom:24px;width:100%;text-align:center;color:#64749a;font-size:12px;pointer-events:none}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5fa;color:#20243a;font-family:Arial,sans-serif}
+header{background:linear-gradient(120deg,#20294a,#555cce);color:white;padding:25px 6%}
+header h2{margin:0;font-size:23px}
+header p{margin:7px 0 0;color:#dce0ff;font-size:13px}
+.container{max-width:1100px;margin:25px auto;padding:0 15px}
+.panel{background:white;border-radius:15px;padding:20px;margin-bottom:18px;box-shadow:0 4px 20px #20294a0c}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-bottom:18px}
+.stat{background:white;padding:19px;border-radius:13px;box-shadow:0 4px 15px #20294a0a}
+.stat small{color:#858b99}
+.stat h2{margin:10px 0 0;color:#535bd5;font-size:27px}
+h3{margin:0 0 17px}
+input{width:100%;padding:13px;margin:7px 0 13px;border:1px solid #dfe3ef;border-radius:9px;font-size:15px;outline:none}
+input:focus{border-color:#535bd5}
+button{border:0;border-radius:9px;padding:12px 17px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.primary{background:#535bd5;color:white}
+.secondary{background:#edf0ff;color:#454dbd}
+.danger{background:#ffebeb;color:#bd3b3b}
+.green{background:#e5f7ed;color:#187e48}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.customer{border:1px solid #e8eaf1;border-radius:12px;padding:16px;margin-top:12px}
+.customer strong{font-size:17px}
+.pin{color:#535bd5;font-weight:bold}
+.muted{color:#858b99;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions button{font-size:12px}
+.empty{text-align:center;padding:35px;color:#9298a8}
+.status{font-size:13px;padding:10px 13px;border-radius:8px;background:#fff5df;color:#8b6314;margin-bottom:16px}
+.status.ok{background:#e5f7ed;color:#187e48}
+footer{text-align:center;padding:20px;color:#999;font-size:12px}
+.hidden{display:none!important}
+.uploadBox{border:2px dashed #c9cdef;border-radius:13px;padding:20px;background:#fafaff}
+.uploadBox input{background:white}
+.scanCard{border:1px solid #e5e7f0;border-radius:12px;padding:15px;margin-top:12px}
+.scanCard.duplicate{border-color:#e7a23b;background:#fffaf0}
+.scanCard.wrong{border-color:#df7777;background:#fff8f8}
+.tag{display:inline-block;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:bold;margin:4px 4px 4px 0;background:#edf0ff;color:#454dbd}
+.tag.warn{background:#fff0d6;color:#93600a}
+.tag.bad{background:#ffe5e5;color:#b52f2f}
+.tag.good{background:#e5f7ed;color:#187e48}
+.scanSummary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.scanSummary div{background:#f6f7fc;padding:12px;border-radius:10px}
+.scanSummary b{display:block;font-size:22px;color:#535bd5;margin-top:4px}
+@media(max-width:600px){
+header{padding:20px 15px}
+header h2{font-size:19px}
+.container{padding:0 11px}
+.panel{padding:15px}
+.stats{gap:7px}
+.stat{padding:12px}
+.stat h2{font-size:22px}
+.grid{grid-template-columns:1fr}
+.scanSummary{grid-template-columns:1fr 1fr}
+}
+
+/* Shipping Label & Invoice Splitter */
+.splitterIntro{color:#626a7b;font-size:13px;line-height:1.55}
+.splitterToolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.splitterStats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:13px 0}
+.splitterStats>div{background:#f5f6fb;border-radius:10px;padding:12px}
+.splitterStats b{display:block;font-size:21px;color:#535bd5;margin-top:4px}
+.splitPage{border:1px solid #e4e7f0;border-radius:12px;padding:13px;margin:12px 0;background:#fff}
+.splitPage.needsReview{border-color:#e5ad45;background:#fffdf7}
+.splitPage.isBlank{border-color:#df7777;background:#fff8f8}
+.splitPageHead{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.splitPreviewWrap{position:relative;max-width:360px;margin:8px auto 12px;border:1px solid #d9dce5;background:#f7f7f7;line-height:0}
+.splitPreviewWrap canvas{display:block;width:100%;height:auto}
+.splitCutLine{position:absolute;left:0;right:0;border-top:3px dashed #e32636;pointer-events:none}
+.splitCutLine:after{content:'CUT';position:absolute;right:3px;top:-17px;background:#e32636;color:white;font:bold 10px Arial;padding:2px 5px}
+.splitControls{display:grid;grid-template-columns:1fr 95px;gap:12px;align-items:center}
+.splitControls input[type=range]{margin:5px 0;width:100%;padding:0}
+.splitControls input[type=number]{margin:0;padding:8px}
+.splitHint{font-size:12px;color:#747b8d;line-height:1.5}
+.splitDownload{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.splitDownload button{flex:1;min-width:220px}
+@media(max-width:600px){.splitterStats{grid-template-columns:1fr 1fr}.splitControls{grid-template-columns:1fr 82px}}
+
 </style>
 </head>
 <body>
-<canvas id="game"></canvas>
-<div class="ui">
- <div class="top"><div><div class="brand">⚡ NEON DODGE</div><div class="score" id="score">0000</div></div><div><div class="best" id="best">BEST 0000</div></div></div>
- <button id="pause" class="hidden">Ⅱ PAUSE</button>
- <div class="center" id="intro"><h1>NEON<br>DODGE</h1><div class="sub">Dodge the red blocks.<br>Collect cyan energy. Survive as long as you can.</div><button id="start">START GAME ▶</button><small>SWIPE LEFT / RIGHT • TAP TO DASH</small></div>
- <div class="center hidden" id="over"><h1>GAME OVER</h1><div class="sub" id="result">Score: 0</div><button id="again">PLAY AGAIN ↻</button><small>ONE MORE RUN?</small></div>
- <div class="center hidden" id="paused"><h1>PAUSED</h1><div class="sub">Catch your breath.</div><button id="resume">RESUME ▶</button></div>
- <div id="hint">Swipe to move • Tap to dash</div>
+<header>
+<h2>🛡️ Wrong Customer Manager</h2>
+<p>Neha Sarees • Meesho Customer Database + PDF Order Check</p>
+</header>
+<main class="container">
+<div id="status" class="status">Connecting to Firebase...</div>
+<div class="stats">
+<div class="stat"><small>Total Wrong Customers</small><h2 id="total">0</h2></div>
+<div class="stat"><small>Unique PIN Codes</small><h2 id="unique">0</h2></div>
+<div class="stat"><small>Search Results</small><h2 id="found">0</h2></div>
 </div>
+<div class="panel">
+<h3 id="formTitle">➕ Add Wrong Customer</h3>
+<form id="customerForm">
+<input id="name" placeholder="Customer Name" required>
+<input id="pincode" placeholder="6 Digit PIN Code" maxlength="6" inputmode="numeric" required>
+<input id="address" placeholder="Full Customer Address" required>
+<input id="reason" placeholder="Wrong Order Reason (Optional)">
+<div class="actions">
+<button class="primary" type="submit" id="saveBtn">Save Customer</button>
+<button class="secondary hidden" type="button" id="cancelBtn" onclick="resetForm()">Cancel</button>
+</div>
+</form>
+</div>
+<div class="panel">
+<h3>📄 Meesho PDF Order Check</h3>
+<div class="uploadBox">
+<p style="margin-top:0"><b>अपनी Meesho Order Label PDF चुनें</b></p>
+<input id="pdfFiles" type="file" accept="application/pdf,.pdf" multiple>
+<div class="grid" style="margin-top:14px">
+    <div>
+        <label for="shopSelect" style="display:block;font-weight:bold;margin:8px 0 4px">Shop चुनें</label>
+        <select id="shopSelect" style="width:100%;padding:12px;border:1px solid #dfe3ef;border-radius:9px;font-size:15px">
+            <option value="PRAJAPATI SAREES">PRAJAPATI SAREES</option>
+            <option value="NEHA SAREES" selected>NEHA SAREES</option>
+        </select>
+    </div>
+    <div>
+        <label for="paperSizeSelect" style="display:block;font-weight:bold;margin:8px 0 4px">Word Order List का Paper Size</label>
+        <select id="paperSizeSelect" style="width:100%;padding:12px;border:1px solid #dfe3ef;border-radius:9px;font-size:15px">
+            <option value="roll75">75 mm (3 Inch Roll)</option>
+            <option value="a4" selected>A4 Size</option>
+        </select>
+    </div>
+</div>
+<label for="orderListDate" style="display:block;font-weight:bold;margin:12px 0 4px">Order List की Date चुनें</label>
+<input id="orderListDate" type="date">
+<div class="actions">
+<button class="primary" id="scanBtn" type="button" onclick="scanPDFs()">PDF से Orders निकालें</button>
+<button class="green" id="exportScanBtn" type="button" onclick="exportScannedExcel()" disabled>⬇ Scanned Orders Excel</button>
+<button class="primary" id="wordListBtn" type="button" onclick="exportWordOrderList()" disabled>⬇ MS Word Order List</button>
+</div>
+<p class="muted">PDF के हर पेज से नाम, पता, PIN, Order Number, SKU, Courier और AWB निकालने की कोशिश होगी। कई PDF एक साथ चुन सकते हैं।</p>
+</div>
+<div id="scanStatus" class="status hidden" style="margin-top:14px"></div>
+<div id="scanResults"></div>
+</div>
+
+<div class="panel" id="shippingInvoiceSplitter">
+<h3>✂️ Meesho Shipping Label & Invoice PDF Splitter</h3>
+<p class="splitterIntro">एक या कई Meesho PDF चुनें। हर पेज में Shipping Label और Tax Invoice की Boundary अपने-आप खोजी जाएगी। नीचे Preview में लाल लाइन जाँचें और जरूरत हो तो Manual Cutting Adjustment करें। Original PDF में कोई बदलाव नहीं होगा।</p>
+<div class="uploadBox">
+<label for="splitterFiles" style="display:block;font-weight:bold;margin-bottom:5px">Multiple Meesho PDF Upload</label>
+<input id="splitterFiles" type="file" accept="application/pdf,.pdf" multiple>
+<div class="splitterToolbar">
+<button class="primary" id="splitterScanBtn" type="button" onclick="scanShippingInvoicePdfs()">PDF Pages Scan & Preview</button>
+<button class="secondary" id="splitterResetBtn" type="button" onclick="resetShippingInvoiceSplitter()">Reset</button>
+</div>
+<div id="splitterStatus" class="status hidden" style="margin-top:12px"></div>
+</div>
+<div id="splitterStats" class="splitterStats hidden">
+<div><span class="muted">Total Pages</span><b id="splitTotalPages">0</b></div>
+<div><span class="muted">Ready Pages</span><b id="splitReadyPages">0</b></div>
+<div><span class="muted">Manual Review</span><b id="splitReviewPages">0</b></div>
+<div><span class="muted">Blank Pages</span><b id="splitBlankPages">0</b></div>
+</div>
+<div id="splitterPages"></div>
+<div id="splitterPrepareWrap" class="hidden">
+<p class="splitHint">लाल लाइन Shipping Label और Tax Invoice के बीच की कटिंग Boundary है। हर पेज की लाइन अलग-अलग बदली जा सकती है। Blank pages को डाउनलोड में शामिल नहीं किया जाएगा।</p>
+<div class="splitterToolbar">
+<button class="primary" id="prepareSplitBtn" type="button" onclick="prepareShippingInvoicePdfs()">दोनों PDF तैयार करें</button>
+</div>
+</div>
+<div id="splitterDownloadWrap" class="hidden">
+<div class="status ok" id="splitterDoneStatus"></div>
+<div class="grid" style="margin:12px 0">
+<div class="scanCard"><b>Shipping Labels Preview (4 × 6 Inch)</b><iframe id="labelsPdfPreview" title="Shipping Labels PDF Preview" style="width:100%;height:420px;border:1px solid #dfe3ef;border-radius:8px;margin-top:8px"></iframe></div>
+<div class="scanCard"><b>Tax Invoices Preview (75 mm × Custom Long)</b><iframe id="invoicesPdfPreview" title="Tax Invoices PDF Preview" style="width:100%;height:420px;border:1px solid #dfe3ef;border-radius:8px;margin-top:8px"></iframe></div>
+</div>
+<div class="splitDownload">
+<button class="green" id="downloadLabelsBtn" type="button" onclick="downloadShippingLabelsPdf()">⬇ Download Shipping Labels PDF</button>
+<button class="green" id="downloadInvoicesBtn" type="button" onclick="downloadTaxInvoicesPdf()">⬇ Download Tax Invoices PDF</button>
+</div>
+<p class="splitHint">डाउनलोड से पहले दोनों वास्तविक cropped PDF previews जाँचें। अनावश्यक सफेद किनारे हटाकर Shipping Label को बिना distortion 4 × 6 Inch में अधिकतम फिट किया जाएगा; जरूरत पर 90° rotate होगा। Invoice का content trim होकर 75 mm width और content-based custom height में बनेगा।</p>
+</div>
+</div>
+
+<div class="panel">
+<h3>🔎 Search by PIN Code</h3>
+<input id="search" placeholder="Enter PIN Code..." maxlength="6" inputmode="numeric">
+<div class="top">
+<span class="muted" id="resultText">Showing all customers</span>
+<button class="secondary" onclick="clearSearch()">Clear Search</button>
+</div>
+</div>
+<div class="panel">
+<div class="top">
+<h3>📋 All Wrong Customers</h3>
+<button class="green" onclick="exportExcel()">⬇ Download Excel</button>
+</div>
+<div id="list"><div class="empty">Loading...</div></div>
+</div>
+</main>
+<footer>Wrong Customer Manager • Firebase Cloud Database</footer>
 <script>
-(function(){
-var canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-var W=0,H=0,dpr=1,player,obstacles=[],coins=[],particles=[],running=false,paused=false,dead=false;
-var score=0,best=0,speed=230,spawn=0,coinSpawn=0,last=0,dash=0,lane=1,targetLane=1;
-var lanes=[0,0,0],laneX=[],touchX=0,touchY=0;
-try{best=+(localStorage.getItem('neondodgebest')||0)}catch(e){}
-document.getElementById('best').textContent='BEST '+pad(best);
-function pad(n){return ('0000'+Math.floor(n)).slice(-4)}
-function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);laneX=[W*.22,W*.5,W*.78];}
-window.addEventListener('resize',resize);resize();
-function reset(){score=0;speed=230;spawn=.6;coinSpawn=1.1;obstacles=[];coins=[];particles=[];lane=1;targetLane=1;dash=0;player={x:laneX[1],y:H*.78,r:13};dead=false;document.getElementById('score').textContent='0000';}
-function start(){reset();running=true;paused=false;last=performance.now();hide('intro');hide('over');hide('paused');show('pause');requestAnimationFrame(loop);}
-function show(id){document.getElementById(id).classList.remove('hidden')}function hide(id){document.getElementById(id).classList.add('hidden')}
-function move(dir){targetLane=Math.max(0,Math.min(2,targetLane+dir));}
-function dashNow(){if(running&&!paused&&!dead){dash=.25;burst(player.x,player.y,'#6fffe0',12)}}
-canvas.addEventListener('touchstart',function(e){e.preventDefault();touchX=e.touches[0].clientX;touchY=e.touches[0].clientY;},{passive:false});
-canvas.addEventListener('touchend',function(e){e.preventDefault();if(!running||paused)return;var dx=(e.changedTouches[0].clientX-touchX),dy=(e.changedTouches[0].clientY-touchY);if(Math.abs(dx)>24)move(dx>0?1:-1);else if(Math.abs(dy)>30)move(dy>0?1:-1);else dashNow();},{passive:false});
-canvas.addEventListener('mousedown',function(e){touchX=e.clientX;});
-canvas.addEventListener('mouseup',function(e){if(!running||paused)return;var dx=e.clientX-touchX;if(Math.abs(dx)>25)move(dx>0?1:-1);else dashNow();});
-document.getElementById('start').onclick=start;document.getElementById('again').onclick=start;
-document.getElementById('pause').onclick=function(){if(!running)return;paused=true;show('paused');hide('pause')};
-document.getElementById('resume').onclick=function(){paused=false;hide('paused');show('pause');last=performance.now();requestAnimationFrame(loop)};
-function burst(x,y,color,n){for(var i=0;i<n;i++){var a=Math.random()*Math.PI*2,v=40+Math.random()*190;particles.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+Math.random()*.35,color:color})}}
-function spawnBlock(){var l=Math.floor(Math.random()*3);obstacles.push({lane:l,y:-35,w:W*.12,h:26+Math.random()*22,kind:Math.random()<.22?'wide':'normal'});if(Math.random()<.23){var l2=(l+1+Math.floor(Math.random()*2))%3;obstacles.push({lane:l2,y:-105,w:W*.11,h:28,kind:'normal'})}}
-function spawnCoin(){coins.push({lane:Math.floor(Math.random()*3),y:-25,r:8})}
-function end(){running=false;dead=true;burst(player.x,player.y,'#ff416c',30);if(score>best){best=score;try{localStorage.setItem('neondodgebest',best)}catch(e){}document.getElementById('best').textContent='BEST '+pad(best)}
-document.getElementById('result').textContent='Score: '+score+'  •  Best: '+best;hide('pause');show('over')}
-function loop(now){if(!running||paused)return;var dt=Math.min((now-last)/1000,.04);last=now;update(dt);draw();requestAnimationFrame(loop)}
-function update(dt){speed+=dt*5;score+=Math.floor(dt*10);document.getElementById('score').textContent=pad(score);
-player.x+=(laneX[targetLane]-player.x)*Math.min(1,dt*14);lane=targetLane;
-spawn-=dt;if(spawn<=0){spawn=Math.max(.38,1.0-speed/600)+(Math.random()*.25);spawnBlock()}
-coinSpawn-=dt;if(coinSpawn<=0){coinSpawn=1.0+Math.random()*1.1;spawnCoin()}
-for(var i=obstacles.length-1;i>=0;i--){var o=obstacles[i];o.y+=speed*dt;var ox=laneX[o.lane],hitY=Math.abs(o.y+o.h/2-player.y)<player.r+o.h/2;var hitX=Math.abs(ox-player.x)<player.r+o.w/2;if(hitY&&hitX&&dash<=0){end();return}if(o.y>H+50)obstacles.splice(i,1)}
-for(var j=coins.length-1;j>=0;j--){var c=coins[j];c.y+=speed*dt;if(Math.abs(c.y-player.y)<20&&Math.abs(laneX[c.lane]-player.x)<24){score+=50;burst(laneX[c.lane],c.y,'#00e5ff',8);coins.splice(j,1)}else if(c.y>H+20)coins.splice(j,1)}
-if(dash>0)dash-=dt;
-for(var p=particles.length-1;p>=0;p--){var q=particles[p];q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=100*dt;q.life-=dt;if(q.life<=0)particles.splice(p,1)}
-}
-function draw(){ctx.clearRect(0,0,W,H);
-var grd=ctx.createLinearGradient(0,0,0,H);grd.addColorStop(0,'#080b18');grd.addColorStop(1,'#111a35');ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);
-ctx.strokeStyle='#1b2b4b';ctx.lineWidth=1;for(var l=0;l<3;l++){ctx.beginPath();ctx.moveTo(laneX[l],0);ctx.lineTo(laneX[l],H);ctx.stroke()}
-for(var y=(Date.now()/8)%48;y<H;y+=48){ctx.strokeStyle='#14213a';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
-coins.forEach(function(c){ctx.shadowBlur=18;ctx.shadowColor='#00e5ff';ctx.fillStyle='#00e5ff';ctx.beginPath();ctx.arc(laneX[c.lane],c.y,c.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0});
-obstacles.forEach(function(o){var x=laneX[o.lane];ctx.shadowBlur=15;ctx.shadowColor='#ff315f';ctx.fillStyle='#ff315f';roundRect(x-o.w/2,o.y,o.w,o.h,7);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#ff9bb3';ctx.fillRect(x-o.w/2+5,o.y+4,o.w-10,3)});
-particles.forEach(function(p){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,3,3);ctx.globalAlpha=1});
-if(player){ctx.shadowBlur=dash>0?28:18;ctx.shadowColor=dash>0?'#fff':'#6fffe0';ctx.fillStyle=dash>0?'#fff':'#6fffe0';ctx.beginPath();ctx.arc(player.x,player.y,player.r+(dash>0?5:0),0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#08202a';ctx.beginPath();ctx.arc(player.x,player.y,5,0,Math.PI*2);ctx.fill()}
-}
-function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
-draw();
+const firebaseConfig = {
+apiKey: "AIzaSyBMGh5dmyWqXij0CBkfg5MpEhxb6GhwFm4",
+authDomain: "meesho-auto-manager-81c18.firebaseapp.com",
+databaseURL: "https://meesho-auto-manager-81c18-default-rtdb.asia-southeast1.firebasedatabase.app",
+projectId: "meesho-auto-manager-81c18",
+storageBucket: "meesho-auto-manager-81c18.firebasestorage.app",
+messagingSenderId: "760142580513",
+appId: "1:760142580513:web:f94618433900920f46cc60"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+const db=firebase.database();
+let customers=[];
+let editingId=null;
+let customerRef=null;
+let listener=null;
+let scannedOrders=[];
+const $=id=>document.getElementById(id);
+// Order List की तारीख आज की तारीख से शुरू होगी; जरूरत पर बदली जा सकती है।
+(function setDefaultOrderListDate(){
+    const d = new Date();
+    const localDate = new Date(d.getTime() - d.getTimezoneOffset()*60000)
+        .toISOString().slice(0,10);
+    $("orderListDate").value = localDate;
 })();
+function setStatus(message,ok=false){
+$("status").textContent=message;
+$("status").className=ok?"status ok":"status";
+}
+auth.onAuthStateChanged(async user=>{
+if(listener&&customerRef){
+customerRef.off("value",listener);
+listener=null;
+}
+if(!user){
+try{
+setStatus("Starting secure connection...");
+await auth.signInAnonymously();
+}catch(error){
+setStatus("Authentication Error: "+error.message);
+}
+return;
+}
+customerRef=db.ref("wrongCustomers/"+user.uid);
+listener=snapshot=>{
+customers=[];
+snapshot.forEach(child=>{
+customers.push({...child.val(),id:child.key});
+});
+render();
+setStatus("✓ Firebase Connected • Data Synced",true);
+};
+customerRef.on("value",listener,error=>{
+setStatus("Database Error: "+error.message);
+});
+});
+function esc(value){
+return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function render(){
+$("total").textContent=customers.length;
+$("unique").textContent=new Set(customers.map(c=>c.pincode)).size;
+const q=$("search").value.trim();
+const results=customers.filter(c=>
+!q||String(c.pincode).includes(q)
+);
+$("found").textContent=results.length;
+$("resultText").textContent=q?
+"PIN "+q+" के "+results.length+" Customers मिले":
+"Showing all customers";
+$("list").innerHTML=results.length?
+results.map(c=>`
+<div class="customer">
+<strong>${esc(c.name)}</strong>
+<p class="pin">📍 PIN: ${esc(c.pincode)}</p>
+<p>${esc(c.address)}</p>
+${c.reason?`<p class="muted">Reason: ${esc(c.reason)}</p>`:""}
+<p class="muted">Date: ${esc(c.date||"")}</p>
+<div class="actions">
+<button class="secondary" onclick="editCustomer('${c.id}')">✏ Edit</button>
+<button class="danger" onclick="deleteCustomer('${c.id}')">Delete</button>
+</div>
+</div>
+`).join(""):'<div class="empty">कोई Customer नहीं मिला।</div>';
+}
+$("customerForm").addEventListener("submit",async e=>{
+e.preventDefault();
+if(!customerRef){
+alert("Firebase connection अभी तैयार नहीं है।");
+return;
+}
+const name=$("name").value.trim();
+const pincode=$("pincode").value.trim();
+const address=$("address").value.trim();
+const reason=$("reason").value.trim();
+if(!/^\d{6}$/.test(pincode)){
+alert("सही 6 Digit PIN Code डालें।");
+return;
+}
+const duplicate=customers.find(c=>
+c.id!==editingId &&
+c.pincode===pincode &&
+c.name.toLowerCase()===name.toLowerCase() &&
+c.address.toLowerCase()===address.toLowerCase()
+);
+if(duplicate&&!confirm("यह Customer पहले से सेव है। फिर भी सेव करना है?"))return;
+$("saveBtn").disabled=true;
+try{
+const data={
+name,pincode,address,reason,
+date:new Date().toLocaleDateString("en-IN")
+};
+if(editingId){
+await customerRef.child(editingId).update(data);
+}else{
+await customerRef.push(data);
+}
+resetForm();
+alert("Customer Successfully Saved!");
+}catch(error){
+alert("Save Error: "+error.message);
+}
+$("saveBtn").disabled=false;
+});
+function editCustomer(id){
+const c=customers.find(x=>x.id===id);
+if(!c)return;
+editingId=id;
+$("name").value=c.name;
+$("pincode").value=c.pincode;
+$("address").value=c.address;
+$("reason").value=c.reason||"";
+$("formTitle").textContent="✏ Edit Customer";
+$("saveBtn").textContent="Update Customer";
+$("cancelBtn").classList.remove("hidden");
+window.scrollTo({top:0,behavior:"smooth"});
+}
+async function deleteCustomer(id){
+if(!confirm("क्या यह Customer रिकॉर्ड Delete करना है?"))return;
+try{
+await customerRef.child(id).remove();
+}catch(error){
+alert("Delete Error: "+error.message);
+}
+}
+function resetForm(){
+editingId=null;
+$("customerForm").reset();
+$("formTitle").textContent="➕ Add Wrong Customer";
+$("saveBtn").textContent="Save Customer";
+$("cancelBtn").classList.add("hidden");
+}
+function clearSearch(){
+$("search").value="";
+render();
+}
+$("search").addEventListener("input",render);
+function exportExcel(){
+if(!customers.length){
+alert("कोई Customer डेटा नहीं है।");
+return;
+}
+if(typeof XLSX==="undefined"){
+alert("Excel library लोड नहीं हुई। Internet चालू करें।");
+return;
+}
+const rows=customers.map((c,i)=>({
+"S.No":i+1,
+"Customer Name":c.name,
+"PIN Code":c.pincode,
+"Full Address":c.address,
+"Wrong Reason":c.reason||"",
+"Date":c.date||""
+}));
+const sheet=XLSX.utils.json_to_sheet(rows);
+sheet["!cols"]=[
+{wch:8},{wch:25},{wch:14},
+{wch:45},{wch:25},{wch:15}
+];
+const book=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(book,sheet,"Wrong Customers");
+XLSX.writeFile(book,"Meesho_Wrong_Customers.xlsx");
+}
+/* PDF ORDER EXTRACTION */
+if(window.pdfjsLib){
+pdfjsLib.GlobalWorkerOptions.workerSrc=
+"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+function normalize(s){
+return String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+}
+function cleanLine(s){
+return String(s||"").replace(/\s+/g," ").trim();
+}
+function getPositionedLines(items){
+const rows=[];
+for(const item of items){
+const str=cleanLine(item.str);
+if(!str)continue;
+const x=item.transform?item.transform[4]:0;
+const y=item.transform?item.transform[5]:0;
+let row=rows.find(r=>Math.abs(r.y-y)<2.5);
+if(!row){
+row={y,items:[]};
+rows.push(row);
+}
+row.items.push({x,str});
+}
+rows.sort((a,b)=>b.y-a.y);
+return rows.map(r=>r.items.sort((a,b)=>a.x-b.x));
+}
+function extractOrderFromPage(items,pageNo,fileName){
+const lines=getPositionedLines(items);
+const fullLines=lines.map(r=>
+cleanLine(r.map(x=>x.str).join(" "))
+);
+const full=fullLines.join("\n");
+const leftLines=lines.map(r=>
+cleanLine(r.filter(x=>x.x<335).map(x=>x.str).join(" "))
+).filter(Boolean);
+let name="",address="",pincode="";
+const headIndex=leftLines.findIndex(l=>/Customer Address/i.test(l));
+if(headIndex>=0){
+const stop=leftLines.findIndex((l,i)=>
+i>headIndex&&/If undelivered/i.test(l)
+);
+const block=leftLines.slice(
+headIndex+1,
+stop>=0?stop:headIndex+7
+).filter(Boolean);
+if(block.length){
+name=block[0];
+address=block.slice(1).join(", ");
+}
+}
+if(!name){
+const bill=fullLines.find(l=>/BILL TO\s*\/\s*SHIP TO/i.test(l));
+if(bill){
+const idx=fullLines.indexOf(bill);
+const next=fullLines.slice(idx+1,idx+4).join(" ");
+const m=next.match(
+/(?:BILL TO\s*\/\s*SHIP TO\s*)?(.+?)\s+-\s+(.+?)(?:\s+Sold by|$)/i
+);
+if(m){
+name=cleanLine(m[1]);
+address=cleanLine(m[2]);
+}
+}
+}
+const pinMatches=[...full.matchAll(/\b\d{6}\b/g)].map(m=>m[0]);
+if(address){
+const matches=[...address.matchAll(/\b\d{6}\b/g)];
+if(matches.length)pincode=matches[matches.length-1][0];
+}
+if(!pincode){
+const addressLines=leftLines.slice(
+Math.max(0,headIndex+1),
+headIndex+8
+).join(" ");
+const m=addressLines.match(/\b(\d{6})\b/);
+if(m)pincode=m[1];
+}
+if(!pincode&&pinMatches.length)pincode=pinMatches[0];
+const orderMatch=full.match(/\b(\d{15,}_1)\b/);
+const orderNo=orderMatch?orderMatch[1]:"";
+let sku="";
+if(orderNo){
+const line=fullLines.find(l=>l.includes(orderNo));
+if(line){
+const before=line.slice(0,line.indexOf(orderNo)).trim();
+const sizeIndex=before.toLowerCase().lastIndexOf("free size");
+if(sizeIndex>=0)sku=before.slice(0,sizeIndex).trim();
+}
+}
+if(!sku){
+const skuLine=fullLines.find(l=>/\bSKU\b/i.test(l));
+if(skuLine){
+const after=skuLine.split(/SKU/i).pop();
+sku=cleanLine(after.split(/Free Size/i)[0]);
+}
+}
+const courier=(full.match(/\b(Delhivery|Shadowfax)\b/i)||[])[1]||"";
+let awb="";
+const awbCandidates=[
+...full.matchAll(/\b(?:SF[A-Z0-9]{10,}|[0-9]{14,})\b/g)
+].map(m=>m[0]);
+awb=awbCandidates.find(v=>
+v!==orderNo&&!/^\d{15,}$/.test(v)&&v!==pincode
+)||awbCandidates.find(v=>v!==orderNo)||"";
+if(!awb){
+const sf=full.match(/\bSF[A-Z0-9]{8,}\b/i);
+if(sf)awb=sf[0];
+}
+return {
+name,
+address:cleanLine(address),
+pincode,
+orderNo,
+sku:cleanLine(sku),
+courier,
+awb,
+page:pageNo,
+fileName
+};
+}
+function matchWrongCustomer(order){
+const n=normalize(order.name);
+const p=String(order.pincode||"");
+if(!n||!p)return null;
+return customers.find(c=>
+String(c.pincode||"")===p&&normalize(c.name)===n
+)||
+customers.find(c=>
+String(c.pincode||"")===p&&
+normalize(c.address)&&
+normalize(order.address)&&
+(
+normalize(c.address).includes(normalize(order.address).slice(0,18))||
+normalize(order.address).includes(normalize(c.address).slice(0,18))
+)
+);
+}
+function normalizeSareeSKU(sku){
+    // SKU के आगे लगा Listing नंबर हटाएँ: 153_PILA CHECKED -> PILA CHECKED
+    // साड़ी के असली नाम को रखें, ताकि PILA CHECKED और YELLOW CHECKED अलग रहें।
+    return normalize(String(sku || "")
+        .replace(/^\s*\d+\s*[_-]\s*/, "")
+        .replace(/[_-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim());
+}
+function findDuplicates(orders){
+    const groups = new Map();
+    // पुराने scan का duplicateCount साफ करें
+    orders.forEach(o => delete o.duplicateCount);
+    orders.forEach((o, i) => {
+        const name = normalize(o.name);
+        const pin = String(o.pincode || "").trim();
+        const saree = normalizeSareeSKU(o.sku);
+        if(!name || !pin || !saree) return;
+        const key = name + "|" + pin + "|" + saree;
+        if(!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(i);
+    });
+    for(const indices of groups.values()){
+        // एक ही Order Number को दो बार गिनने से बचाएँ
+        const uniqueOrderNumbers = new Set(
+            indices.map(i => orders[i].orderNo || ("PDF_ROW_" + i))
+        );
+        if(uniqueOrderNumbers.size >= 2){
+            indices.forEach(i => {
+                orders[i].duplicateCount = uniqueOrderNumbers.size;
+            });
+        }
+    }
+}
+async function scanPDFs(){
+const files=$("pdfFiles").files;
+if(!files||!files.length){
+alert("पहले PDF चुनें।");
+return;
+}
+if(!window.pdfjsLib){
+alert("PDF library लोड नहीं हुई। Internet चालू करके Refresh करें।");
+return;
+}
+$("scanBtn").disabled=true;
+$("scanBtn").textContent="Scanning...";
+$("scanStatus").classList.remove("hidden");
+$("scanStatus").textContent="PDF पढ़ी जा रही है...";
+$("scanResults").innerHTML="";
+const found=[];
+try{
+for(const file of files){
+if(file.type!=="application/pdf"&&!file.name.toLowerCase().endsWith(".pdf"))continue;
+const data=new Uint8Array(await file.arrayBuffer());
+const pdf=await pdfjsLib.getDocument({data}).promise;
+for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+const page=await pdf.getPage(pageNo);
+const content=await page.getTextContent();
+const order=extractOrderFromPage(
+content.items,pageNo,file.name
+);
+if(order.name||order.orderNo||order.pincode){
+found.push(order);
+}
+}
+}
+if(!found.length){
+$("scanStatus").textContent=
+"इस PDF से पढ़ने योग्य ऑर्डर टेक्स्ट नहीं मिला। अगर PDF फोटो/स्कैन है तो OCR की जरूरत होगी।";
+scannedOrders=[];
+$("exportScanBtn").disabled=true;
+$("wordListBtn").disabled=true;
+return;
+}
+findDuplicates(found);
+found.forEach(o=>{
+o.wrongMatch=matchWrongCustomer(o);
+});
+scannedOrders=found;
+$("wordListBtn").disabled=false;
+renderScannedOrders();
+}catch(error){
+$("scanStatus").textContent="PDF पढ़ने में समस्या: "+error.message;
+}finally{
+$("scanBtn").disabled=false;
+$("scanBtn").textContent="PDF से Orders निकालें";
+}
+}
+function renderScannedOrders(){
+    // स्क्रीन पर केवल उन ऑर्डर्स को दिखाएँ जिनके 2 या उससे ज्यादा
+    // ऑर्डर एक ही ग्राहक + PIN + एक ही साड़ी के हैं।
+    const duplicateList = scannedOrders.filter(o => o.duplicateCount >= 2);
+    const wrongOrders = scannedOrders.filter(o => o.wrongMatch).length;
+    $("scanStatus").textContent =
+        `कुल ${scannedOrders.length} Orders मिले • Wrong Customer Match: ${wrongOrders} • Multiple Orders: ${duplicateList.length}`;
+    $("scanStatus").className =
+        "status " + (wrongOrders || duplicateList.length ? "" : "ok");
+    $("exportScanBtn").disabled = scannedOrders.length === 0;
+    if(!duplicateList.length){
+        $("scanResults").innerHTML = `
+        <div class="scanSummary">
+          <div><span class="muted">Total Orders</span><b>${scannedOrders.length}</b></div>
+          <div><span class="muted">Wrong Customer</span><b>${wrongOrders}</b></div>
+          <div><span class="muted">Multiple Orders</span><b>0</b></div>
+        </div>
+        <div class="empty">2 या उससे ज्यादा ऑर्डर वाला कोई ग्राहक नहीं मिला।</div>`;
+        return;
+    }
+    $("scanResults").innerHTML = `
+    <div class="scanSummary">
+      <div><span class="muted">Total Orders</span><b>${scannedOrders.length}</b></div>
+      <div><span class="muted">Wrong Customer</span><b>${wrongOrders}</b></div>
+      <div><span class="muted">Multiple Orders</span><b>${duplicateList.length}</b></div>
+    </div>
+    ` + duplicateList.map((o,i) => `
+      <div class="scanCard duplicate">
+        <div class="top">
+          <b>${i+1}. ${esc(o.name || "Name not found")}</b>
+          <span class="muted">Page ${o.page} • ${esc(o.fileName)}</span>
+        </div>
+        <span class="tag warn">⚠ Same customer + PIN + Saree: ${o.duplicateCount} orders</span>
+        ${o.wrongMatch ? '<span class="tag bad">⚠ Existing Wrong Customer Match</span>' : ''}
+        <p class="pin">PIN: ${esc(o.pincode || "Not found")}   |   SKU: ${esc(o.sku || "Not found")}</p>
+        <p><b>Address:</b> ${esc(o.address || "Not found")}</p>
+        <p><b>Order No:</b> ${esc(o.orderNo || "Not found")}</p>
+        <p><b>AWB:</b> ${esc(o.awb || "Not found")}   <b>Courier:</b> ${esc(o.courier || "Not found")}</p>
+        ${o.wrongMatch ? `<p class="muted">Database में मिला Wrong Customer: ${esc(o.wrongMatch.name)} • ${esc(o.wrongMatch.reason || "Reason not entered")}</p>` : ""}
+      </div>
+    `).join("");
+}
+function exportScannedExcel(){
+if(!scannedOrders.length){
+alert("पहले PDF scan करें।");
+return;
+}
+if(typeof XLSX==="undefined"){
+alert("Excel library लोड नहीं हुई।");
+return;
+}
+const rows=scannedOrders.map((o,i)=>({
+"S.No":i+1,
+"Customer Name":o.name,
+"PIN Code":o.pincode,
+"Full Address":o.address,
+"Order Number":o.orderNo,
+"SKU / Saree":o.sku,
+"AWB Number":o.awb,
+"Courier":o.courier,
+"Wrong Customer Match":o.wrongMatch?"YES":"NO",
+"Matched Wrong Customer Reason":o.wrongMatch?(o.wrongMatch.reason||""):"",
+"Duplicate Order":o.duplicateCount>1?"YES":"NO",
+"Same Customer Orders":o.duplicateCount||1,
+"PDF File":o.fileName,
+"PDF Page":o.page
+}));
+const ws=XLSX.utils.json_to_sheet(rows);
+ws["!cols"]=[
+{wch:7},{wch:24},{wch:12},{wch:48},
+{wch:25},{wch:22},{wch:22},{wch:14},
+{wch:20},{wch:30},{wch:16},{wch:18},
+{wch:30},{wch:10}
+];
+const wb=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb,ws,"Scanned Orders");
+const duplicateRows=rows.filter(
+r=>r["Duplicate Order"]==="YES"
+);
+if(duplicateRows.length){
+XLSX.utils.book_append_sheet(
+wb,
+XLSX.utils.json_to_sheet(duplicateRows),
+"Duplicate Orders"
+);
+}
+const wrongRows=rows.filter(
+r=>r["Wrong Customer Match"]==="YES"
+);
+if(wrongRows.length){
+XLSX.utils.book_append_sheet(
+wb,
+XLSX.utils.json_to_sheet(wrongRows),
+"Wrong Customer Matches"
+);
+}
+XLSX.writeFile(wb,"Neha_Sarees_Scanned_Orders.xlsx");
+}
+function maskOrderNumber(orderNo){
+    let value = String(orderNo || "").trim().replace(/_1$/i, "");
+    value = value.replace(/\s+/g, "");
+    if(!value) return "Order Number Not Found";
+    // Meesho order mask: पहले 2 अंक + आखिरी 5 अंक
+    if(value.length > 7) return value.slice(0,2) + "----" + value.slice(-5);
+    return value;
+}
+function formatOrderListDate(value){
+    if(!value) return new Date().toLocaleDateString("en-IN");
+    const parts = value.split("-");
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : value;
+}
+async function exportWordOrderList(){
+    if(!scannedOrders.length){
+        alert("पहले PDF scan करें।");
+        return;
+    }
+    if(typeof docx === "undefined" || !docx.Document || !docx.Packer){
+        alert("Word DOCX library लोड नहीं हुई। Internet connection जाँचकर दोबारा कोशिश करें।");
+        return;
+    }
+    const unusualOrders = scannedOrders.filter(o =>
+        o.duplicateCount >= 2 || !!o.wrongMatch
+    );
+    const normalOrders = scannedOrders.filter(o =>
+        !(o.duplicateCount >= 2 || !!o.wrongMatch)
+    );
+    const shadowfax = normalOrders.filter(o =>
+        /shadowfax/i.test(o.courier || "")
+    );
+    const delhivery = normalOrders.filter(o =>
+        /delhivery/i.test(o.courier || "")
+    );
+    const otherCourier = normalOrders.filter(o =>
+        !/shadowfax|delhivery/i.test(o.courier || "")
+    );
+    const chosenDate = formatOrderListDate($("orderListDate").value);
+    const shopName = $("shopSelect").value || "NEHA SAREES";
+    const paperSize = $("paperSizeSelect").value || "a4";
+
+    const {
+        Document, Packer, Paragraph, TextRun, AlignmentType,
+        BorderStyle
+    } = docx;
+    const isRoll = paperSize === "roll75";
+    // OOXML page dimensions are in twips (1 inch = 1440 twips).
+    // 75 mm = 4251.97 twips; 4252 twips gives 75.006 mm.
+    // Word's maximum supported page height is 22 inches = 31680 twips.
+    const pageWidth = isRoll ? 4252 : 11906;   // 75 mm (75.006 mm) / A4 width
+    // Estimate a long custom roll from the actual order count. OOXML/Word
+    // supports up to 22 inches (31680 twips) for a single page dimension.
+    const estimatedRollHeight = Math.max(2880, 2600 + scannedOrders.length * 600);
+    const pageHeight = isRoll ? Math.min(31680, estimatedRollHeight) : 16838; // dynamic roll / A4
+    const margin = isRoll ? 20 : 1020;         // 0.35 mm / 18 mm
+    const fontSize = isRoll ? 17 : 24;         // half-points: 8.5 pt / 12 pt
+    const children = [];
+
+    function para(text, options={}){
+        const run = new TextRun({
+            text: String(text ?? ""),
+            bold: !!options.bold,
+            color: options.color || "111111",
+            size: options.size || fontSize,
+            font: "Arial"
+        });
+        children.push(new Paragraph({
+            children: [run],
+            alignment: options.center ? AlignmentType.CENTER : AlignmentType.LEFT,
+            spacing: {
+                before: options.before ?? 0,
+                after: options.after ?? (isRoll ? 20 : 80),
+                line: isRoll ? 220 : 260
+            },
+            keepNext: !!options.keepNext,
+            border: options.bottomBorder ? {
+                bottom: {style: BorderStyle.SINGLE, size: 4, color: "BBBBBB", space: 1}
+            } : undefined
+        }));
+    }
+    function addOrderList(list){
+        if(!list.length){
+            para("कोई ऑर्डर नहीं", {after: isRoll ? 25 : 100});
+            return;
+        }
+        list.forEach((o,i)=>{
+            // Order number and AWB are deliberately separate lines, as in the sample roll.
+            para(`${i+1}. ORDER: ${maskOrderNumber(o.orderNo)}`, {
+                bold:true, after:0, keepNext:true
+            });
+            para(`   AWB: ${o.awb || "AWB Not Found"}`, {
+                after:isRoll ? 65 : 140, bottomBorder: !isRoll
+            });
+        });
+    }
+    function addCourierSection(title, list){
+        para(`${title} (${list.length} ORDERS)`, {
+            bold:true, center:true, size:isRoll ? 19 : 26,
+            before:isRoll ? 70 : 220, after:isRoll ? 35 : 130,
+            keepNext:true
+        });
+        addOrderList(list);
+    }
+
+    para(`${shopName} – ORDER LIST`, {
+        bold:true, center:true, size:isRoll ? 24 : 34,
+        after:isRoll ? 25 : 100, keepNext:true
+    });
+    para(`Date: ${chosenDate}`, {
+        bold:true, center:true, after:isRoll ? 10 : 60, keepNext:true
+    });
+    para(`TOTAL: ${normalOrders.length} ORDERS`, {
+        bold:true, center:true, size:isRoll ? 20 : 28,
+        after:isRoll ? 10 : 60, keepNext:true
+    });
+    para(`Shadowfax: ${shadowfax.length}  |  Delhivery: ${delhivery.length}`, {
+        bold:true, center:true, after:isRoll ? 10 : 60, keepNext:true
+    });
+    if(otherCourier.length){
+        para(`Other Courier: ${otherCourier.length}`, {
+            bold:true, center:true, after:isRoll ? 45 : 120
+        });
+    } else {
+        // Keep the header compact while separating it from the first courier group.
+        para("", {after:isRoll ? 40 : 100});
+    }
+
+    addCourierSection("SHADOWFAX", shadowfax);
+    addCourierSection("DELHIVERY", delhivery);
+    if(otherCourier.length){
+        addCourierSection("OTHER / COURIER NOT IDENTIFIED", otherCourier);
+    }
+
+    // Keep Unusual Orders on the same continuous roll; do not force a page break.
+    para(`UNUSUAL ORDERS – DO NOT SEND (${unusualOrders.length})`, {
+        bold:true, center:true, color:"A00000", size:isRoll ? 20 : 28,
+        before:isRoll ? 100 : 260, after:isRoll ? 45 : 140,
+        keepNext:true, bottomBorder:true
+    });
+    if(!unusualOrders.length){
+        para("कोई Unusual Order नहीं मिला।", {after:isRoll ? 30 : 100});
+    } else {
+        unusualOrders.forEach((o,i)=>{
+            const reasons=[];
+            if(o.duplicateCount >= 2) reasons.push(`Same Customer + PIN + Saree (${o.duplicateCount} Orders)`);
+            if(o.wrongMatch) reasons.push("Already in Wrong Customer Database");
+            para(`${i+1}. ORDER: ${maskOrderNumber(o.orderNo)}`, {
+                bold:true, after:0, keepNext:true
+            });
+            para(`   AWB: ${o.awb || "AWB Not Found"}`, {
+                after:0, keepNext:true
+            });
+            para(reasons.join(" • "), {
+                color:"A00000", size:isRoll ? 15 : 20,
+                after:isRoll ? 65 : 140
+            });
+        });
+    }
+
+    const document = new Document({
+        creator: shopName,
+        title: `${shopName} Order List ${chosenDate}`,
+        description: isRoll ? "75 mm continuous roll order list" : "A4 order list",
+        sections: [{
+            properties: {
+                page: {
+                    size: {width:pageWidth, height:pageHeight},
+                    margin: {
+                        top:margin, right:margin, bottom:margin, left:margin,
+                        header:0, footer:0, gutter:0
+                    }
+                }
+            },
+            children
+        }]
+    });
+
+    try{
+        const blob = await Packer.toBlob(document);
+        const url = URL.createObjectURL(blob);
+        const a = documentCreateDownloadLink(url,
+            `${shopName.replace(/[^A-Z0-9_-]+/gi, "_")}_Order_List_${$("orderListDate").value || "Date"}_${isRoll ? "75mm" : "A4"}.docx`
+        );
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }catch(error){
+        console.error("DOCX export failed:", error);
+        alert("Word फाइल बनाने में समस्या हुई: " + (error.message || error));
+    }
+}
+function documentCreateDownloadLink(url, filename){
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    return a;
+}
+
+/* MEESHO SHIPPING LABEL + TAX INVOICE PDF SPLITTER
+   Uses PDF.js for page inspection/preview and pdf-lib for vector-preserving crop output. */
+let splitterPages=[];
+let splitterLabelBlob=null;
+let splitterInvoiceBlob=null;
+let splitterSourceNames=[];
+const SPLIT_INVOICE_WIDTH_PT=75/25.4*72;
+const SPLIT_LABEL_WIDTH_PT=4*72;
+const SPLIT_LABEL_HEIGHT_PT=6*72;
+
+function splitterSetStatus(message,ok=false){
+    const el=$("splitterStatus");
+    el.textContent=message;
+    el.className="status "+(ok?"ok":"");
+    el.classList.remove("hidden");
+}
+function splitterUpdateStats(){
+    const active=splitterPages.filter(p=>!p.exclude&&!p.blank);
+    const review=active.filter(p=>p.manualReview).length;
+    const blank=splitterPages.filter(p=>p.blank).length;
+    $("splitterStats").classList.toggle("hidden",!splitterPages.length);
+    $("splitTotalPages").textContent=splitterPages.length;
+    $("splitReadyPages").textContent=active.length-review;
+    $("splitReviewPages").textContent=review;
+    $("splitBlankPages").textContent=blank;
+    $("splitterPrepareWrap").classList.toggle("hidden",!splitterPages.length||!active.length);
+}
+function resetShippingInvoiceSplitter(){
+    ["labelsPdfPreview","invoicesPdfPreview"].forEach(id=>{const f=$(id);if(f&&f.dataset.url){URL.revokeObjectURL(f.dataset.url);f.dataset.url="";f.removeAttribute("src");}});
+    splitterPages=[];
+    splitterLabelBlob=null;
+    splitterInvoiceBlob=null;
+    splitterSourceNames=[];
+    $("splitterFiles").value="";
+    $("splitterPages").innerHTML="";
+    $("splitterStatus").classList.add("hidden");
+    $("splitterStats").classList.add("hidden");
+    $("splitterPrepareWrap").classList.add("hidden");
+    $("splitterDownloadWrap").classList.add("hidden");
+}
+function splitterEscape(value){
+    return String(value??"").replace(/[&<>"']/g,c=>({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[c]));
+}
+function splitterFindInvoiceBoundary(textItems,page){
+    const rows=[];
+    for(const item of (textItems||[])){
+        const str=cleanLine(item.str);
+        if(!str)continue;
+        const y=item.transform?item.transform[5]:0;
+        let row=rows.find(r=>Math.abs(r.y-y)<3);
+        if(!row){row={y,items:[]};rows.push(row);}
+        row.items.push({x:item.transform?item.transform[4]:0,str,item});
+    }
+    rows.sort((a,b)=>b.y-a.y);
+    for(const row of rows){
+        const line=row.items.sort((a,b)=>a.x-b.x).map(x=>x.str).join(" ");
+        if(/(?:TAX\s*INVOICE|TAX\s*INVOICE|INVOICE\s*COPY|GST\s*INVOICE)/i.test(line)){
+            const anchor=row.items.find(x=>/(TAX|INVOICE|GST)/i.test(x.str))||row.items[0];
+            const viewport=page.getViewport({scale:1});
+            const pt=viewport.convertToViewportPoint(anchor.item.transform[4],anchor.item.transform[5]);
+            const fontH=Math.max(7,Math.abs(anchor.item.height||anchor.item.transform[3]||10));
+            const topPx=Math.max(1,Math.min(viewport.height-1,pt[1]-fontH-3));
+            return {percent:topPx/viewport.height*100,found:true,method:"text",line};
+        }
+    }
+    return {percent:58,found:false,method:"manual",line:""};
+}
+async function splitterAnalyzeRenderedPage(page){
+    const base=page.getViewport({scale:1});
+    const scale=Math.min(1,1000/Math.max(base.width,base.height));
+    const viewport=page.getViewport({scale});
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(viewport.width));
+    canvas.height=Math.max(1,Math.round(viewport.height));
+    const ctx=canvas.getContext("2d",{willReadFrequently:true});
+    await page.render({canvasContext:ctx,viewport}).promise;
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    const rowInk=new Float32Array(canvas.height);
+    let total=0,dark=0;
+    const xStep=Math.max(1,Math.floor(canvas.width/500));
+    for(let y=0;y<canvas.height;y++){
+        let ink=0,samples=0;
+        for(let x=0;x<canvas.width;x+=xStep){
+            const k=(y*canvas.width+x)*4;
+            samples++;
+            if(pixels[k]<220||pixels[k+1]<220||pixels[k+2]<220){ink++;dark++;}
+            total++;
+        }
+        rowInk[y]=samples?ink/samples:0;
+    }
+    const inkRatio=total?dark/total:0;
+    if(inkRatio<0.00065)return {blank:true,inkRatio,boundary:{percent:58,found:false,method:"blank"}};
+    // Find a clean horizontal whitespace gutter between the upper label and lower invoice.
+    const lo=Math.floor(canvas.height*0.28), hi=Math.floor(canvas.height*0.84);
+    const windowRows=Math.max(3,Math.floor(canvas.height*0.008));
+    let best={score:Infinity,y:-1};
+    for(let y=lo;y<=hi-windowRows;y++){
+        let sum=0;
+        for(let r=y;r<y+windowRows;r++)sum+=rowInk[r];
+        const score=sum/windowRows;
+        if(score<best.score)best={score,y:y+Math.floor(windowRows/2)};
+    }
+    if(best.y>=0 && best.score<0.012){
+        return {blank:false,inkRatio,boundary:{percent:best.y/canvas.height*100,found:true,method:"layout",line:"Rendered whitespace boundary"}};
+    }
+    return {blank:false,inkRatio,boundary:{percent:58,found:false,method:"manual",line:""}};
+}
+async function splitterMakePreview(record,canvas){
+    const page=record.pdfPage;
+    const base=page.getViewport({scale:1});
+    const scale=Math.min(0.58,360/base.width);
+    const viewport=page.getViewport({scale});
+    canvas.width=Math.max(1,Math.round(viewport.width));
+    canvas.height=Math.max(1,Math.round(viewport.height));
+    const ctx=canvas.getContext("2d",{willReadFrequently:true});
+    await page.render({canvasContext:ctx,viewport}).promise;
+    // Distinguish genuinely blank pages from image-only/scanned pages.
+    const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    let dark=0,total=0;
+    const stride=Math.max(1,Math.floor((canvas.width*canvas.height)/18000));
+    for(let i=0,px=0;i<pixels.length;i+=4*stride,px++){
+        total++;
+        if(pixels[i]<220||pixels[i+1]<220||pixels[i+2]<220)dark++;
+    }
+    record.inkRatio=total?dark/total:0;
+    if(record.blank)record.exclude=true;
+    const wrap=canvas.parentElement;
+    const line=wrap.querySelector(".splitCutLine");
+    line.style.top=record.cutFromTopPct+"%";
+}
+function splitterRenderPageCards(){
+    const host=$("splitterPages");
+    host.innerHTML=splitterPages.map((p,i)=>`
+      <div class="splitPage ${p.blank?'isBlank':p.manualReview?'needsReview':''}" id="splitPage_${i}">
+        <div class="splitPageHead">
+          <div><b>${i+1}. ${splitterEscape(p.fileName)}</b><div class="muted">PDF Page ${p.pageNo} • ${p.width.toFixed(1)} × ${p.height.toFixed(1)} pt</div></div>
+          <label class="muted"><input type="checkbox" id="splitInclude_${i}" ${p.exclude?'':'checked'} style="width:auto;margin:0 5px 0 0" onchange="splitterToggleInclude(${i},this.checked)">Include this page</label>
+        </div>
+        <div class="tag ${p.blank?'bad':p.manualReview?'warn':'good'}">${p.blank?'Blank page – excluded':p.manualReview?'Text/layout boundary नहीं मिली – manual boundary needed':(p.boundaryMethod==='layout'?'Rendered layout boundary detected':p.boundaryMethod==='text'?'TAX INVOICE text boundary detected':'Boundary detected')}</div>
+        <div class="splitPreviewWrap"><canvas id="splitCanvas_${i}"></canvas><div class="splitCutLine"></div></div>
+        <div class="splitControls">
+          <div><label for="splitRange_${i}"><b>Cut line from top: <span id="splitPctText_${i}">${p.cutFromTopPct.toFixed(1)}%</span></b></label><input type="range" min="5" max="95" step="0.1" id="splitRange_${i}" value="${p.cutFromTopPct}" oninput="splitterSetCut(${i},this.value)"></div>
+          <div><label for="splitNumber_${i}" class="muted">Percent</label><input type="number" min="5" max="95" step="0.1" id="splitNumber_${i}" value="${p.cutFromTopPct.toFixed(1)}" oninput="splitterSetCut(${i},this.value)"></div>
+        </div>
+        <div class="splitHint">ऊपर का भाग Shipping Label और लाल लाइन के नीचे का भाग Tax Invoice होगा। ${p.manualReview?'इस पेज की Boundary Preview देखकर स्वयं सही करें।':''}</div>
+      </div>`).join("");
+    splitterPages.forEach((p,i)=>{
+        const canvas=$("splitCanvas_"+i);
+        splitterMakePreview(p,canvas).then(()=>{
+            const card=$("splitPage_"+i);
+            if(card)card.classList.toggle("isBlank",!!p.blank);
+            if(p.blank){p.exclude=true;const cb=$("splitInclude_"+i);if(cb)cb.checked=false;}
+            splitterUpdateStats();
+        }).catch(err=>console.warn("Preview render failed",err));
+    });
+}
+function splitterSetCut(index,value){
+    const n=Number(value);
+    if(!Number.isFinite(n))return;
+    const pct=Math.max(5,Math.min(95,n));
+    const p=splitterPages[index];
+    if(!p)return;
+    p.cutFromTopPct=pct;
+    const range=$("splitRange_"+index),number=$("splitNumber_"+index),label=$("splitPctText_"+index),line=$("splitPage_"+index)?.querySelector(".splitCutLine");
+    if(range)range.value=pct;
+    if(number)number.value=pct.toFixed(1);
+    if(label)label.textContent=pct.toFixed(1)+"%";
+    if(line)line.style.top=pct+"%";
+    p.manualAdjusted=true;
+}
+function splitterToggleInclude(index,checked){
+    if(splitterPages[index])splitterPages[index].exclude=!checked;
+    splitterUpdateStats();
+}
+async function scanShippingInvoicePdfs(){
+    const input=$("splitterFiles");
+    const selected=Array.from(input.files||[]);
+    if(!selected.length){alert("पहले एक या अधिक PDF चुनें।");return;}
+    if(!window.pdfjsLib){alert("PDF.js library लोड नहीं हुई। Internet चालू करके Refresh करें।");return;}
+    $("splitterScanBtn").disabled=true;
+    $("splitterScanBtn").textContent="Scanning Pages...";
+    resetShippingInvoiceSplitter();
+    splitterSourceNames=selected.map(f=>f.name);
+    splitterSetStatus("PDF files और हर page का वास्तविक size/content scan हो रहा है...");
+    const errors=[];
+    let validFiles=0;
+    try{
+        for(const file of selected){
+            if(file.type!=="application/pdf"&&!/\.pdf$/i.test(file.name)){
+                errors.push(`${file.name}: यह PDF फाइल नहीं है।`);
+                continue;
+            }
+            let pdf=null;
+            try{
+                const bytes=new Uint8Array(await file.arrayBuffer());
+                if(bytes.length<8)throw new Error("फाइल बहुत छोटी है या PDF data मौजूद नहीं है।");
+                const header=new TextDecoder("latin1").decode(bytes.subarray(0,Math.min(bytes.length,1024)));
+                if(!header.includes("%PDF-"))throw new Error("PDF signature (%PDF-) नहीं मिला; फाइल PDF नहीं है या corrupted है।");
+                pdf=await pdfjsLib.getDocument({
+                    data:bytes.slice(),
+                    useSystemFonts:true,
+                    isEvalSupported:false,
+                    stopAtErrors:false,
+                    verbosity:0
+                }).promise;
+                if(!pdf.numPages)throw new Error("PDF में कोई पेज नहीं है।");
+                validFiles++;
+                for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+                    try{
+                        const pdfPage=await pdf.getPage(pageNo);
+                        const viewport=pdfPage.getViewport({scale:1});
+                        if(!(viewport.width>0&&viewport.height>0))throw new Error("Page dimensions शून्य या अमान्य हैं।");
+                        let content={items:[]};
+                        try{content=await pdfPage.getTextContent({includeMarkedContent:true});}
+                        catch(textError){console.warn("Text extraction failed; rendered-page analysis will be used.",file.name,pageNo,textError);}
+                        const textBoundary=splitterFindInvoiceBoundary(content.items||[],pdfPage);
+                        const visual=await splitterAnalyzeRenderedPage(pdfPage);
+                        const boundary=textBoundary.found?textBoundary:visual.boundary;
+                        splitterPages.push({
+                            fileName:file.name,bytes,pageIndex:pageNo-1,pageNo,pdfPage,pdfDocument:pdf,
+                            width:viewport.width,height:viewport.height,
+                            cutFromTopPct:boundary.percent,autoBoundary:boundary.found,
+                            boundaryMethod:boundary.method||"manual",
+                            manualReview:!boundary.found&&!visual.blank,manualAdjusted:false,
+                            textCount:(content.items||[]).filter(x=>cleanLine(x.str)).length,
+                            inkRatio:visual.inkRatio,exclude:!!visual.blank,blank:!!visual.blank
+                        });
+                    }catch(pageError){
+                        errors.push(`${file.name} • Page ${pageNo}: ${pageError.message||pageError}`);
+                    }
+                }
+            }catch(fileError){
+                const reason=fileError&&fileError.name==="PasswordException"
+                    ? "PDF password-protected है; password हटाकर या सही password के साथ export करें।"
+                    : (fileError.message||String(fileError));
+                errors.push(`${file.name}: ${reason}`);
+            }
+        }
+        if(!splitterPages.length){
+            const detail=errors.length?errors.join(" | "):"किसी चुनी हुई फाइल में पढ़ने योग्य PDF page नहीं मिला।";
+            splitterSetStatus("कोई valid PDF page नहीं मिला। विवरण: "+detail);
+            return;
+        }
+        $("splitterDownloadWrap").classList.add("hidden");
+        splitterRenderPageCards();
+        const summary=`${validFiles} PDF file(s) से ${splitterPages.length} pages पढ़े गए। हर page का वास्तविक size और rendered content जाँचा गया।`;
+        splitterSetStatus(errors.length?summary+" कुछ errors: "+errors.join(" | "):summary+" हर लाल boundary जाँचें।",!errors.length);
+        splitterUpdateStats();
+    }catch(error){
+        console.error("PDF scan failed",error);
+        splitterSetStatus("PDF scan में समस्या: "+(error.message||error));
+    }finally{
+        $("splitterScanBtn").disabled=false;
+        $("splitterScanBtn").textContent="PDF Pages Scan & Preview";
+    }
+}
+async function splitterRenderCropPng(record, topPercent, bottomPercent){
+    const page=record.pdfPage;
+    const base=page.getViewport({scale:1});
+    // Render at up to 288 DPI; this same rendered crop is used by preview and exported PDF.
+    const scale=Math.min(4,5000/Math.max(base.width,base.height));
+    const viewport=page.getViewport({scale});
+    const source=document.createElement("canvas");
+    source.width=Math.max(1,Math.ceil(viewport.width));
+    source.height=Math.max(1,Math.ceil(viewport.height));
+    const ctx=source.getContext("2d",{alpha:false,willReadFrequently:true});
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,source.width,source.height);
+    await page.render({canvasContext:ctx,viewport,background:"#ffffff"}).promise;
+
+    const y0=Math.max(0,Math.min(source.height-1,Math.floor(source.height*topPercent/100)));
+    const y1=Math.max(y0+1,Math.min(source.height,Math.ceil(source.height*bottomPercent/100)));
+    const half=document.createElement("canvas");
+    half.width=source.width;half.height=y1-y0;
+    const hctx=half.getContext("2d",{alpha:false,willReadFrequently:true});
+    hctx.fillStyle="#ffffff";hctx.fillRect(0,0,half.width,half.height);
+    hctx.drawImage(source,0,y0,source.width,y1-y0,0,0,half.width,half.height);
+    source.width=source.height=1;
+
+    // Remove the large white page margins around the actual printed content.
+    // A near-white threshold retains anti-aliased text, light rules and fine barcode edges.
+    const imageData=hctx.getImageData(0,0,half.width,half.height).data;
+    const rowCounts=new Uint32Array(half.height);
+    const colCounts=new Uint32Array(half.width);
+    for(let y=0;y<half.height;y++){
+        const rowOffset=y*half.width*4;
+        for(let x=0;x<half.width;x++){
+            const k=rowOffset+x*4;
+            if(imageData[k]<250||imageData[k+1]<250||imageData[k+2]<250){
+                rowCounts[y]++;colCounts[x]++;
+            }
+        }
+    }
+    const minRowInk=Math.max(2,Math.floor(half.width*0.00012));
+    const minColInk=Math.max(2,Math.floor(half.height*0.00012));
+    let top=0,bottom=half.height-1,left=0,right=half.width-1;
+    while(top<bottom&&rowCounts[top]<minRowInk)top++;
+    while(bottom>top&&rowCounts[bottom]<minRowInk)bottom--;
+    while(left<right&&colCounts[left]<minColInk)left++;
+    while(right>left&&colCounts[right]<minColInk)right--;
+
+    // If the page is genuinely near-white, keep the selected half rather than generating a zero-size crop.
+    if(!rowCounts.some(v=>v>=minRowInk)||!colCounts.some(v=>v>=minColInk)){
+        top=0;left=0;bottom=half.height-1;right=half.width-1;
+    }else{
+        const padX=Math.max(5,Math.round((right-left+1)*0.012));
+        const padY=Math.max(5,Math.round((bottom-top+1)*0.012));
+        left=Math.max(0,left-padX);right=Math.min(half.width-1,right+padX);
+        top=Math.max(0,top-padY);bottom=Math.min(half.height-1,bottom+padY);
+    }
+
+    const cropped=document.createElement("canvas");
+    cropped.width=Math.max(1,right-left+1);cropped.height=Math.max(1,bottom-top+1);
+    const cctx=cropped.getContext("2d",{alpha:false});
+    cctx.fillStyle="#ffffff";cctx.fillRect(0,0,cropped.width,cropped.height);
+    cctx.drawImage(half,left,top,cropped.width,cropped.height,0,0,cropped.width,cropped.height);
+    half.width=half.height=1;
+    const dataUrl=cropped.toDataURL("image/png");
+    const result={dataUrl,width:cropped.width,height:cropped.height};
+    cropped.width=cropped.height=1;
+    return result;
+}
+function splitterRotateCanvas90(sourceCanvas){
+    const rotated=document.createElement("canvas");
+    rotated.width=sourceCanvas.height;rotated.height=sourceCanvas.width;
+    const ctx=rotated.getContext("2d",{alpha:false});
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,rotated.width,rotated.height);
+    ctx.translate(rotated.width,0);
+    ctx.rotate(Math.PI/2);
+    ctx.drawImage(sourceCanvas,0,0);
+    return rotated;
+}
+
+async function prepareShippingInvoicePdfs(){
+    if(!window.PDFLib){alert("PDF output library लोड नहीं हुई। Internet चालू करके दोबारा कोशिश करें।");return;}
+    const active=splitterPages.filter(p=>!p.exclude&&!p.blank);
+    if(!active.length){alert("कोई शामिल करने योग्य PDF page नहीं है।");return;}
+    const bad=active.filter(p=>p.cutFromTopPct<=5||p.cutFromTopPct>=95);
+    if(bad.length&&!confirm("कुछ pages की cut line बहुत किनारे पर है। क्या फिर भी PDF तैयार करनी है?"))return;
+    const btn=$("prepareSplitBtn");
+    btn.disabled=true;btn.textContent="PDFs तैयार हो रही हैं...";
+    try{
+        const {PDFDocument}=PDFLib;
+        const labels=await PDFDocument.create(),invoices=await PDFDocument.create();
+        for(let i=0;i<active.length;i++){
+            const record=active[i],cut=record.cutFromTopPct;
+            splitterSetStatus(`Page ${i+1}/${active.length} का वास्तविक crop बनाया जा रहा है: ${record.fileName} • Page ${record.pageNo}`);
+            if(!Number.isFinite(cut)||cut<=0||cut>=100)throw new Error(`${record.fileName} • Page ${record.pageNo}: cut boundary अमान्य है (${cut}).`);
+            // Render with PDF.js and crop the actual pixels. The discarded half is never embedded in either output PDF.
+            const labelCrop=await splitterRenderCropPng(record,0,cut);
+            const invoiceCrop=await splitterRenderCropPng(record,cut,100);
+
+            // Rotate only when the rotated crop occupies more of the fixed 4x6 sheet.
+            let labelCanvas=document.createElement("canvas");
+            labelCanvas.width=labelCrop.width;labelCanvas.height=labelCrop.height;
+            const lctx=labelCanvas.getContext("2d",{alpha:false});
+            const labelBitmap=new Image();
+            labelBitmap.src=labelCrop.dataUrl;
+            await new Promise((resolve,reject)=>{labelBitmap.onload=resolve;labelBitmap.onerror=()=>reject(new Error("Shipping Label crop image load failed."));});
+            lctx.drawImage(labelBitmap,0,0);
+            const normalScale=Math.min(SPLIT_LABEL_WIDTH_PT/labelCanvas.width,SPLIT_LABEL_HEIGHT_PT/labelCanvas.height);
+            const rotatedScale=Math.min(SPLIT_LABEL_WIDTH_PT/labelCanvas.height,SPLIT_LABEL_HEIGHT_PT/labelCanvas.width);
+            if(rotatedScale*rotatedScale*labelCanvas.width*labelCanvas.height >
+               normalScale*normalScale*labelCanvas.width*labelCanvas.height){
+                const rotated=splitterRotateCanvas90(labelCanvas);
+                labelCanvas.width=labelCanvas.height=1;
+                labelCanvas=rotated;
+            }
+            const labelImage=await labels.embedPng(labelCanvas.toDataURL("image/png"));
+            labelCanvas.width=labelCanvas.height=1;
+
+            const invoiceImage=await invoices.embedPng(invoiceCrop.dataUrl);
+            const labelPage=labels.addPage([SPLIT_LABEL_WIDTH_PT,SPLIT_LABEL_HEIGHT_PT]);
+            const ls=Math.min(SPLIT_LABEL_WIDTH_PT/labelImage.width,SPLIT_LABEL_HEIGHT_PT/labelImage.height);
+            const lw=labelImage.width*ls,lh=labelImage.height*ls;
+            labelPage.drawImage(labelImage,{x:(SPLIT_LABEL_WIDTH_PT-lw)/2,y:(SPLIT_LABEL_HEIGHT_PT-lh)/2,width:lw,height:lh});
+
+            // Tight content crop is scaled to the full 75 mm printable width; height follows its aspect ratio.
+            const invoiceHeight=SPLIT_INVOICE_WIDTH_PT*(invoiceImage.height/invoiceImage.width);
+            const invoicePage=invoices.addPage([SPLIT_INVOICE_WIDTH_PT,invoiceHeight]);
+            invoicePage.drawImage(invoiceImage,{x:0,y:0,width:SPLIT_INVOICE_WIDTH_PT,height:invoiceHeight});
+        }
+        if(labels.getPageCount()!==active.length||invoices.getPageCount()!==active.length)throw new Error(`Output page count mismatch: expected ${active.length}, labels ${labels.getPageCount()}, invoices ${invoices.getPageCount()}.`);
+        const labelBytes=await labels.save({useObjectStreams:false}),invoiceBytes=await invoices.save({useObjectStreams:false});
+        splitterLabelBlob=new Blob([labelBytes],{type:"application/pdf"});
+        splitterInvoiceBlob=new Blob([invoiceBytes],{type:"application/pdf"});
+        ["labelsPdfPreview","invoicesPdfPreview"].forEach(id=>{const f=$(id);if(f.dataset.url)URL.revokeObjectURL(f.dataset.url);});
+        const labelUrl=URL.createObjectURL(splitterLabelBlob),invoiceUrl=URL.createObjectURL(splitterInvoiceBlob);
+        $("labelsPdfPreview").src=labelUrl+"#toolbar=1&navpanes=0";
+        $("invoicesPdfPreview").src=invoiceUrl+"#toolbar=1&navpanes=0";
+        $("labelsPdfPreview").dataset.url=labelUrl;$("invoicesPdfPreview").dataset.url=invoiceUrl;
+        $("splitterDoneStatus").textContent=`वास्तविक cropped PDF तैयार • हर शामिल Original Page से 2 अलग PDF Pages • Shipping Labels: ${labels.getPageCount()} pages (288 × 432 pt = 4 × 6 inch) • Tax Invoices: ${invoices.getPageCount()} pages (212.598 pt = 75 mm width)`;
+        $("splitterDownloadWrap").classList.remove("hidden");
+        splitterSetStatus("दोनों cropped PDF तैयार हैं। ऊपर दोनों PDF का वास्तविक Preview देखकर डाउनलोड करें।",true);
+        $("splitterDownloadWrap").scrollIntoView({behavior:"smooth",block:"nearest"});
+    }catch(error){
+        console.error("PDF split failed",error);
+        splitterSetStatus("PDF crop बनाने में समस्या: "+(error.message||error));
+        alert("PDF crop बनाने में समस्या हुई: "+(error.message||error));
+    }finally{btn.disabled=false;btn.textContent="दोनों PDF तैयार करें";}
+}
+function splitterDownloadBlob(blob,filename){
+    if(!blob){alert("पहले दोनों PDF तैयार करें।");return;}
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download=filename;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function downloadShippingLabelsPdf(){
+    splitterDownloadBlob(splitterLabelBlob,"Meesho_Shipping_Labels_4x6.pdf");
+}
+function downloadTaxInvoicesPdf(){
+    splitterDownloadBlob(splitterInvoiceBlob,"Meesho_Tax_Invoices_75mm.pdf");
+}
+
 </script>
-</body></html>
+</body>
+</html>
