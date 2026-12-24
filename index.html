@@ -44,14 +44,6 @@ button:disabled{opacity:.5;cursor:wait}
 .status{font-size:13px;padding:10px 13px;border-radius:8px;background:#fff5df;color:#8b6314;margin-bottom:16px}
 .status.ok{background:#e5f7ed;color:#187e48}
 footer{text-align:center;padding:20px;color:#999;font-size:12px}
-.loginWrap{max-width:440px;margin:7vh auto;padding:0 15px}
-.loginCard{background:#fff;border-radius:16px;padding:26px;box-shadow:0 8px 30px #20294a14}
-.loginCard h3{margin:0 0 8px;color:#20294a}
-.loginCard p{color:#747b8d;font-size:13px;line-height:1.5}
-.loginError{display:none;background:#fff0f0;color:#b52f2f;padding:11px;border-radius:8px;font-size:13px;margin:10px 0}
-.headerInner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.headerUser{display:flex;align-items:center;gap:10px;font-size:12px;color:#e4e7ff}
-.headerUser button{padding:9px 12px;background:#fff;color:#454dbd}
 .hidden{display:none!important}
 .uploadBox{border:2px dashed #c9cdef;border-radius:13px;padding:20px;background:#fafaff}
 .uploadBox input{background:white}
@@ -103,30 +95,28 @@ header h2{font-size:19px}
 </head>
 <body>
 <header>
-<div class="headerInner">
-  <div><h2>🛡️ Wrong Customer Manager</h2>
-  <p>Neha Sarees • Meesho Customer Database + PDF Order Check</p></div>
-  <div class="headerUser"><span id="loggedInEmail"></span><button id="logoutBtn" type="button" class="hidden" onclick="logoutUser()">Logout</button></div>
-</div>
+<h2>🛡️ Wrong Customer Manager</h2>
+<p>Neha Sarees • Meesho Customer Database + PDF Order Check</p>
 </header>
-<section id="loginScreen" class="loginWrap">
-  <div class="loginCard">
-    <h3>🔐 Login</h3>
-    <p>अपने Firebase Email और Password से Login करें। Login के बाद आपका डेटा आपके अकाउंट के साथ Sync होगा।</p>
-    <form id="loginForm">
-      <label for="loginEmail" class="muted">Email Address</label>
-      <input id="loginEmail" type="email" autocomplete="username" placeholder="Email Address" required>
-      <label for="loginPassword" class="muted">Password</label>
-      <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Password" required>
-      <div id="loginError" class="loginError" role="alert"></div>
-      <button id="loginBtn" class="primary" type="submit" style="width:100%">Login</button>
-    </form>
-    <p style="margin-bottom:0">अगर आपका पुराना Anonymous Login इसी Browser में मौजूद है, तो Login के दौरान उसका डेटा सुरक्षित रूप से नए Email Account में जोड़ा जाएगा।</p>
-  </div>
-</section>
-<div id="appShell" class="hidden">
 <main class="container">
 <div id="status" class="status">Connecting to Firebase...</div>
+
+<div class="panel" id="accountPanel">
+  <h3>🔐 Email / Password Sync</h3>
+  <p class="muted">एक ही Email और Password से मोबाइल और लैपटॉप पर लॉगिन करें। पुराने Anonymous डेटा को उपलब्ध होने पर सुरक्षित तरीके से जोड़ने की कोशिश होगी।</p>
+  <div class="grid">
+    <div><label for="accountEmail">Email</label><input id="accountEmail" type="email" autocomplete="username" placeholder="name@example.com"></div>
+    <div><label for="accountPassword">Password</label><input id="accountPassword" type="password" autocomplete="current-password" placeholder="Password (कम से कम 6 अक्षर)"></div>
+  </div>
+  <div class="actions">
+    <button class="primary" type="button" id="emailLoginBtn" onclick="emailLogin()">Email से Login</button>
+    <button class="secondary" type="button" id="emailCreateBtn" onclick="emailCreate()">नया Account बनाएं</button>
+    <button class="secondary" type="button" onclick="continueAnonymous()">Anonymous Session जारी रखें</button>
+  </div>
+  <p id="accountStatus" class="muted" role="status"></p>
+  <p class="muted">Current UID: <span id="currentUid">Connecting...</span></p>
+</div>
+
 <div class="stats">
 <div class="stat"><small>Total Wrong Customers</small><h2 id="total">0</h2></div>
 <div class="stat"><small>Unique PIN Codes</small><h2 id="unique">0</h2></div>
@@ -235,7 +225,6 @@ header h2{font-size:19px}
 </div>
 </main>
 <footer>Wrong Customer Manager • Firebase Cloud Database</footer>
-</div>
 <script>
 const firebaseConfig = {
 apiKey: "AIzaSyBMGh5dmyWqXij0CBkfg5MpEhxb6GhwFm4",
@@ -254,12 +243,7 @@ let editingId=null;
 let customerRef=null;
 let listener=null;
 let scannedOrders=[];
-let scannedOrdersRef=null;
-let scannedOrdersListener=null;
-let activeUid=null;
 const $=id=>document.getElementById(id);
-// Auth session को browser में persist रखें, ताकि हर बार Login न करना पड़े।
-auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(error=>console.warn("Auth persistence:",error));
 // Order List की तारीख आज की तारीख से शुरू होगी; जरूरत पर बदली जा सकती है।
 (function setDefaultOrderListDate(){
     const d = new Date();
@@ -268,110 +252,139 @@ auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(error=>console.w
     $("orderListDate").value = localDate;
 })();
 function setStatus(message,ok=false){
-const el=$("status");
-if(!el)return;
-el.textContent=message;
-el.className=ok?"status ok":"status";
+$("status").textContent=message;
+$("status").className=ok?"status ok":"status";
 }
-function showLogin(message=""){
-$("loginScreen").classList.remove("hidden");
-$("appShell").classList.add("hidden");
-$("logoutBtn").classList.add("hidden");
-$("loggedInEmail").textContent="";
-if(message){$("loginError").textContent=message;$("loginError").style.display="block";}
-}
-function showApp(user){
-$("loginScreen").classList.add("hidden");
-$("appShell").classList.remove("hidden");
-$("logoutBtn").classList.remove("hidden");
-$("loggedInEmail").textContent=user.email||"Logged In";
-}
-function firebaseAuthError(error){
-const code=error&&error.code||"";
-if(["auth/wrong-password","auth/invalid-credential","auth/user-not-found"].includes(code))return "Email या Password गलत है। कृपया दोबारा जाँचें।";
-if(code==="auth/invalid-email")return "कृपया सही Email Address डालें।";
-if(code==="auth/too-many-requests")return "कई बार गलत Login हुआ है। थोड़ी देर बाद फिर कोशिश करें।";
-if(code==="auth/network-request-failed")return "Internet कनेक्शन जाँचें और फिर कोशिश करें।";
-if(code==="auth/user-disabled")return "यह अकाउंट Disabled है। Firebase Admin से संपर्क करें।";
-if(code==="auth/operation-not-allowed")return "Firebase Console में Email/Password Sign-in सक्षम नहीं है।";
-return error.message||"Login में समस्या आई।";
-}
-function detachDataListeners(){
-if(customerRef&&listener)customerRef.off("value",listener);
-if(scannedOrdersRef&&scannedOrdersListener)scannedOrdersRef.off("value",scannedOrdersListener);
-customerRef=null;listener=null;scannedOrdersRef=null;scannedOrdersListener=null;
-}
-function hashSyncKey(value){
-let h=2166136261;for(let i=0;i<value.length;i++){h^=value.charCodeAt(i);h=Math.imul(h,16777619);}return "o_"+(h>>>0).toString(36);
-}
-function orderSyncKey(o){
-const basis=String(o.orderNo||o.awb||[o.fileName,o.page,o.name,o.pincode,o.sku].join("_")).trim().toLowerCase();
-return hashSyncKey(basis+"|"+String(o.sku||"").trim().toLowerCase());
-}
-async function mergeLegacyNode(nodeName,legacyData,newUid){
-if(!legacyData||typeof legacyData!=="object")return 0;
-const target=db.ref(nodeName+"/"+newUid);let copied=0;
-for(const [key,value] of Object.entries(legacyData)){
-const result=await target.child(key).transaction(current=>current===null?value:current);
-if(result.committed&&result.snapshot.val()!==null)copied++;
-}
-return copied;
-}
-async function migrateLegacyAnonymousData(legacyUid,newUid,legacyCustomers,legacyScans){
-if(!legacyUid||legacyUid===newUid)return;
-const a=await mergeLegacyNode("wrongCustomers",legacyCustomers,newUid);
-const b=await mergeLegacyNode("scannedOrders",legacyScans,newUid);
-if(a||b)setStatus(`पुराने Anonymous डेटा से ${a} Customer और ${b} Scanned Order सुरक्षित रूप से जोड़े गए।`,true);
-}
-$("loginForm").addEventListener("submit",async e=>{
-e.preventDefault();
-const email=$("loginEmail").value.trim();const password=$("loginPassword").value;
-const btn=$("loginBtn");const err=$("loginError");
-err.style.display="none";btn.disabled=true;btn.textContent="Logging in...";
-try{
-const current=auth.currentUser;
-if(current&&current.isAnonymous){
-  // Anonymous account को link करने से UID वही रहता है और डेटा move करने की जरूरत नहीं पड़ती।
-  const credential=firebase.auth.EmailAuthProvider.credential(email,password);
-  try{await current.linkWithCredential(credential);}
-  catch(linkError){
-    if(!["auth/credential-already-in-use","auth/email-already-in-use","auth/account-exists-with-different-credential"].includes(linkError.code))throw linkError;
-    // Email account पहले से है: पुराने UID के डेटा को Login से पहले पढ़ें,
-    // फिर नए UID में केवल missing keys जोड़ें; कोई पुराना रिकॉर्ड overwrite नहीं होगा।
-    const legacyUid=current.uid;
-    const [cSnap,sSnap]=await Promise.all([db.ref("wrongCustomers/"+legacyUid).once("value"),db.ref("scannedOrders/"+legacyUid).once("value")]);
-    await auth.signInWithEmailAndPassword(email,password);
-    await migrateLegacyAnonymousData(legacyUid,auth.currentUser.uid,cSnap.val(),sSnap.val());
-  }
-}else{
-  await auth.signInWithEmailAndPassword(email,password);
-}
-$("loginPassword").value="";
-}catch(error){err.textContent=firebaseAuthError(error);err.style.display="block";}
-finally{btn.disabled=false;btn.textContent="Login";}
+// Local persistence keeps the same signed-in UID on this browser/device.
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(error=>{
+  console.warn("Auth persistence could not be set:", error);
 });
-async function logoutUser(){
-if(!confirm("क्या आप Logout करना चाहते हैं?"))return;
-try{detachDataListeners();await auth.signOut();}catch(error){alert("Logout Error: "+firebaseAuthError(error));}
-}
+
 auth.onAuthStateChanged(async user=>{
-detachDataListeners();
-if(!user||user.isAnonymous){showLogin();return;}
-activeUid=user.uid;showApp(user);
-customerRef=db.ref("wrongCustomers/"+user.uid);
-listener=snapshot=>{
-customers=[];snapshot.forEach(child=>customers.push({...child.val(),id:child.key}));
-render();setStatus("✓ Firebase Connected • Wrong Customers Synced",true);
-};
-customerRef.on("value",listener,error=>setStatus("Database Error: "+error.message));
-scannedOrdersRef=db.ref("scannedOrders/"+user.uid);
-scannedOrdersListener=snapshot=>{
-const cloud=[];snapshot.forEach(child=>cloud.push({...child.val(),syncId:child.key}));
-scannedOrders=cloud;
-if(scannedOrders.length)renderScannedOrders();
-};
-scannedOrdersRef.on("value",scannedOrdersListener,error=>setStatus("Scanned Orders Sync Error: "+error.message));
+  if(listener&&customerRef){
+    customerRef.off("value",listener);
+    listener=null;
+  }
+  customerRef=null;
+  customers=[];
+  render();
+
+  if(!user){
+    try{
+      setStatus("Starting secure connection...");
+      await auth.signInAnonymously(); // Existing anonymous workflow remains available.
+    }catch(error){
+      setStatus("Authentication Error: "+friendlyFirebaseError(error));
+    }
+    return;
+  }
+
+  $("currentUid").textContent=user.uid + (user.isAnonymous ? " (Anonymous)" : " (Email account)");
+  customerRef=db.ref("wrongCustomers").child(user.uid);
+  listener=snapshot=>{
+    customers=[];
+    snapshot.forEach(child=>{
+      const value=child.val();
+      if(value && typeof value==="object"){
+        customers.push({...value,id:child.key});
+      }
+    });
+    render();
+    setStatus("✓ Firebase Connected • "+customers.length+" Customers Synced",true);
+  };
+  customerRef.on("value",listener,error=>{
+    setStatus("Database Error: "+friendlyFirebaseError(error));
+  });
 });
+
+function friendlyFirebaseError(error){
+  const code=error && error.code ? error.code : "";
+  if(code==="PERMISSION_DENIED" || /permission_denied/i.test((error&&error.message)||"")){
+    return "permission_denied: Firebase Rules में wrongCustomers/$uid पर auth.uid === $uid की अनुमति दें। नीचे दिए Rules लगाएँ।";
+  }
+  if(code==="auth/wrong-password" || code==="auth/invalid-credential"){
+    return "Email या Password गलत है।";
+  }
+  if(code==="auth/user-not-found") return "इस Email का Account नहीं मिला। पहले Account बनाएं।";
+  if(code==="auth/email-already-in-use" || code==="auth/credential-already-in-use"){
+    return "यह Email पहले से किसी Account से जुड़ा है। Email से Login करें।";
+  }
+  if(code==="auth/weak-password") return "Password कम से कम 6 अक्षर का होना चाहिए।";
+  return (error&&error.message)||String(error);
+}
+
+async function captureAnonymousCustomers(){
+  const user=auth.currentUser;
+  if(!user || !user.isAnonymous) return null;
+  try{
+    const snap=await db.ref("wrongCustomers").child(user.uid).once("value");
+    return {uid:user.uid, data:snap.val()||{}};
+  }catch(error){
+    console.warn("Could not read anonymous legacy customers:",error);
+    return null;
+  }
+}
+
+async function migrateLegacyCustomers(legacy, targetUid){
+  if(!legacy || !legacy.data || !targetUid || legacy.uid===targetUid) return;
+  const destination=db.ref("wrongCustomers").child(targetUid);
+  const entries=Object.entries(legacy.data);
+  for(const [key,value] of entries){
+    if(!value || typeof value!=="object") continue;
+    // Never overwrite a record already present in the destination account.
+    await destination.child(key).transaction(current=>current===null ? value : current);
+  }
+}
+
+async function authenticateWithEmail(createAccount){
+  const email=$("accountEmail").value.trim().toLowerCase();
+  const password=$("accountPassword").value;
+  if(!email || !password){ $("accountStatus").textContent="Email और Password दोनों भरें।"; return; }
+  $("emailLoginBtn").disabled=true;
+  $("emailCreateBtn").disabled=true;
+  $("accountStatus").textContent="Account verify हो रहा है...";
+  try{
+    const credential=firebase.auth.EmailAuthProvider.credential(email,password);
+    const current=auth.currentUser;
+    let result;
+    if(current && current.isAnonymous){
+      try{
+        // Preferred: link email/password to the existing anonymous UID.
+        // This preserves the existing Firebase customer path and records.
+        result=await current.linkWithCredential(credential);
+      }catch(linkError){
+        if(linkError.code!=="auth/credential-already-in-use" &&
+           linkError.code!=="auth/email-already-in-use" &&
+           linkError.code!=="auth/provider-already-linked"){
+          throw linkError;
+        }
+        const legacy=await captureAnonymousCustomers();
+        result=createAccount
+          ? await auth.createUserWithEmailAndPassword(email,password)
+          : await auth.signInWithEmailAndPassword(email,password);
+        if(legacy) await migrateLegacyCustomers(legacy,result.user.uid);
+      }
+    }else{
+      result=createAccount
+        ? await auth.createUserWithEmailAndPassword(email,password)
+        : await auth.signInWithEmailAndPassword(email,password);
+    }
+    $("accountStatus").textContent="✓ Login सफल। Customers इस Email account के साथ Sync होंगे।";
+  }catch(error){
+    $("accountStatus").textContent=friendlyFirebaseError(error);
+  }finally{
+    $("emailLoginBtn").disabled=false;
+    $("emailCreateBtn").disabled=false;
+  }
+}
+function emailLogin(){ return authenticateWithEmail(false); }
+function emailCreate(){ return authenticateWithEmail(true); }
+function continueAnonymous(){
+  const user=auth.currentUser;
+  $("accountStatus").textContent=user && user.isAnonymous
+    ? "Anonymous session चालू है। दूसरे डिवाइस पर वही डेटा देखने के लिए Email account से Login करें।"
+    : "आपका वर्तमान Login जारी है।";
+}
 function esc(value){
 return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
@@ -428,17 +441,20 @@ const data={
 name,pincode,address,reason,
 date:new Date().toLocaleDateString("en-IN")
 };
+const activeRef=customerRef; // Freeze the authenticated UID path for this operation.
 if(editingId){
-await customerRef.child(editingId).update(data);
+  await activeRef.child(editingId).update(data); // Update only the selected record.
 }else{
-await customerRef.push(data);
+  const newCustomerRef=activeRef.push(); // Unique key; never write to the parent node.
+  await newCustomerRef.set(data);
 }
 resetForm();
 alert("Customer Successfully Saved!");
 }catch(error){
-alert("Save Error: "+error.message);
-}
+alert("Save Error: "+friendlyFirebaseError(error));
+}finally{
 $("saveBtn").disabled=false;
+}
 });
 function editCustomer(id){
 const c=customers.find(x=>x.id===id);
@@ -458,7 +474,7 @@ if(!confirm("क्या यह Customer रिकॉर्ड Delete करन
 try{
 await customerRef.child(id).remove();
 }catch(error){
-alert("Delete Error: "+error.message);
+alert("Delete Error: "+friendlyFirebaseError(error));
 }
 }
 function resetForm(){
@@ -719,17 +735,6 @@ o.wrongMatch=matchWrongCustomer(o);
 scannedOrders=found;
 $("wordListBtn").disabled=false;
 renderScannedOrders();
-// Scanned Orders को UID के अंदर key-based तरीके से sync करें; existing record overwrite नहीं होगा।
-if(activeUid&&scannedOrdersRef){
-  try{
-    for(const order of found){
-      const key=orderSyncKey(order);
-      await scannedOrdersRef.child(key).transaction(current=>current===null?{...order,savedAt:Date.now()}:current);
-    }
-  }catch(syncError){
-    $("scanStatus").textContent += " • Firebase Sync Error: "+syncError.message;
-  }
-}
 }catch(error){
 $("scanStatus").textContent="PDF पढ़ने में समस्या: "+error.message;
 }finally{
