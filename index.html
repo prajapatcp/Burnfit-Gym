@@ -56,6 +56,18 @@ footer{text-align:center;padding:20px;color:#999;font-size:12px}
 .tag.good{background:#e5f7ed;color:#187e48}
 .scanSummary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
 .scanSummary div{background:#f6f7fc;padding:12px;border-radius:10px}
+.dashboardSection{border:1px solid #e5e7f0;border-radius:12px;padding:14px;margin:16px 0;background:#fff}
+.dashboardSection h4{margin:0 0 8px;font-size:16px}
+.dashboardSearch{margin:6px 0 12px}
+.scanCard.selected{border-left:5px solid #24945b}
+.scanCard.notSelected{opacity:.94}
+.orderSelect{display:flex;align-items:center;gap:8px;font-weight:bold}
+.orderSelect input{width:19px;height:19px;margin:0}
+.sectionCount{font-weight:bold;color:#535bd5}
+.saved15Card{border:1px solid #c9d5f4;background:#f8faff;border-radius:12px;padding:14px;margin:10px 0}
+.saved15Card.expired{opacity:.72;background:#f6f6f8;border-color:#ddd}
+.repeat15Alert{border:1px solid #e2a23a;background:#fff8e9;color:#77500b;border-radius:10px;padding:12px;margin-top:10px}
+.possible15Alert{border:1px solid #e0bd65;background:#fffdf3;color:#765d14;border-radius:10px;padding:12px;margin-top:10px}
 .scanSummary b{display:block;font-size:22px;color:#535bd5;margin-top:4px}
 @media(max-width:600px){
 header{padding:20px 15px}
@@ -161,7 +173,12 @@ header h2{font-size:19px}
 <div class="actions">
 <button class="primary" id="scanBtn" type="button" onclick="scanPDFs()">PDF से Orders निकालें</button>
 <button class="green" id="exportScanBtn" type="button" onclick="exportScannedExcel()" disabled>⬇ Scanned Orders Excel</button>
-<button class="primary" id="wordListBtn" type="button" onclick="exportWordOrderList()" disabled>⬇ MS Word Order List</button>
+<button class="primary" id="wordListBtn" type="button" onclick="exportWordOrderList()" disabled>⬇ GENERATE SELECTED ORDER LIST</button>
+<button class="secondary" id="selectAllBtn" type="button" onclick="setAllOrderSelection(true)" disabled>Select All</button>
+<button class="secondary" id="deselectAllBtn" type="button" onclick="setAllOrderSelection(false)" disabled>Deselect All</button>
+<button class="green" id="saveMultipleBtn" type="button" onclick="saveMultipleOrderCustomers()" disabled>SAVE MULTIPLE ORDER CUSTOMERS</button>
+<button class="primary" id="save15DaysBtn" type="button" onclick="saveSelectedCustomers15Days()" disabled>SAVE CUSTOMER – 15 DAYS</button>
+<button class="secondary" id="unusualReportBtn" type="button" onclick="exportUnusualOrdersReport()" disabled>Unusual Orders Report</button>
 </div>
 <p class="muted">PDF के हर पेज से नाम, पता, PIN, Order Number, SKU, Courier और AWB निकालने की कोशिश होगी। कई PDF एक साथ चुन सकते हैं।</p>
 </div>
@@ -242,7 +259,13 @@ let customers=[];
 let editingId=null;
 let customerRef=null;
 let listener=null;
+let customerDataLoaded=false;
 let scannedOrders=[];
+let multipleOrderGroups=[];
+let saved15Customers=[];
+let saved15Ref=null;
+let saved15Listener=null;
+let repeat15Alerts=[];
 const $=id=>document.getElementById(id);
 // Order List की तारीख आज की तारीख से शुरू होगी; जरूरत पर बदली जा सकती है।
 (function setDefaultOrderListDate(){
@@ -265,7 +288,11 @@ auth.onAuthStateChanged(async user=>{
     customerRef.off("value",listener);
     listener=null;
   }
+  if(saved15Listener&&saved15Ref){ saved15Ref.off("value",saved15Listener); saved15Listener=null; }
+  saved15Ref=null;
+  saved15Customers=[]; repeat15Alerts=[];
   customerRef=null;
+  customerDataLoaded=false;
   customers=[];
   render();
 
@@ -280,8 +307,18 @@ auth.onAuthStateChanged(async user=>{
   }
 
   $("currentUid").textContent=user.uid + (user.isAnonymous ? " (Anonymous)" : " (Email account)");
+  // 15-day records are isolated from permanent wrongCustomers and use the same authenticated UID.
   customerRef=db.ref("wrongCustomers").child(user.uid);
+  saved15Ref=db.ref("wrongCustomers15Days").child(user.uid);
+  saved15Listener=snapshot=>{
+    saved15Customers=[];
+    snapshot.forEach(child=>{const value=child.val(); if(value&&typeof value==="object") saved15Customers.push({...value,id:child.key});});
+    refresh15DayAlerts();
+    renderScannedOrders();
+  };
+  saved15Ref.on("value",saved15Listener,error=>setStatus("15 Days Database Error: "+friendlyFirebaseError(error)));
   listener=snapshot=>{
+    customerDataLoaded=true;
     customers=[];
     snapshot.forEach(child=>{
       const value=child.val();
@@ -521,7 +558,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc=
 "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 }
 function normalize(s){
-return String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+return String(s||"").toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 }
 function cleanLine(s){
 return String(s||"").replace(/\s+/g," ").trim();
@@ -638,21 +675,46 @@ fileName
 };
 }
 function matchWrongCustomer(order){
-const n=normalize(order.name);
-const p=String(order.pincode||"");
-if(!n||!p)return null;
-return customers.find(c=>
-String(c.pincode||"")===p&&normalize(c.name)===n
-)||
-customers.find(c=>
-String(c.pincode||"")===p&&
-normalize(c.address)&&
-normalize(order.address)&&
-(
-normalize(c.address).includes(normalize(order.address).slice(0,18))||
-normalize(order.address).includes(normalize(c.address).slice(0,18))
-)
-);
+    // PINCODE alone triggers a review alert; name/address are display context only.
+    const pin=String(order.pincode||"").replace(/\D/g,"");
+    if(!/^\d{6}$/.test(pin)) return null;
+    return customers.find(c=>String(c.pincode||"").replace(/\D/g,"")===pin) || null;
+}
+function normalizeCustomerAddress(address){
+    return normalize(String(address||"").replace(/\b(india|r\.?j\.?|rajasthan)\b/gi,""));
+}
+function deduplicateScannedOrders(orders){
+    const seen=new Set(), unique=[];
+    for(const o of orders){
+        const orderNo=String(o.orderNo||"").trim().toLowerCase();
+        const key=orderNo ? "ORDER:"+orderNo : "PAGE:"+String(o.fileName||"").toLowerCase()+":"+o.page;
+        if(seen.has(key)) continue;
+        seen.add(key); unique.push(o);
+    }
+    return unique;
+}
+function buildMultipleOrderGroups(orders){
+    const groups=new Map();
+    orders.forEach((o,index)=>{
+        const name=normalize(o.name), pin=String(o.pincode||"").trim();
+        const address=normalizeCustomerAddress(o.address);
+        if(!name||!pin||!address||!o.orderNo) return;
+        const key=[name,pin,address].join("|");
+        if(!groups.has(key)) groups.set(key,{key,name:o.name,pincode:o.pincode,address:o.address,orders:[]});
+        groups.get(key).orders.push(o);
+    });
+    return [...groups.values()].map(g=>{
+        const unique=new Map();
+        g.orders.forEach(o=>{ if(o.orderNo&&!unique.has(String(o.orderNo))) unique.set(String(o.orderNo),o); });
+        const orders=[...unique.values()];
+        const skuMap=new Map();
+        orders.forEach(o=>{
+            const normalized=normalizeSareeSKU(o.sku);
+            if(!skuMap.has(normalized)) skuMap.set(normalized,{sku:o.sku,orders:[]});
+            skuMap.get(normalized).orders.push(o.orderNo);
+        });
+        return {...g,orders,orderCount:orders.length,orderNumbers:orders.map(o=>o.orderNo),skuDetails:[...skuMap.values()]};
+    }).filter(g=>g.orderCount>=2);
 }
 function normalizeSareeSKU(sku){
     // SKU के आगे लगा Listing नंबर हटाएँ: 153_PILA CHECKED -> PILA CHECKED
@@ -689,100 +751,209 @@ function findDuplicates(orders){
     }
 }
 async function scanPDFs(){
+if(!customerDataLoaded){alert("Firebase Wrong Customer Database अभी load हो रहा है। Connection तैयार होने के बाद Scan करें।");return;}
 const files=$("pdfFiles").files;
-if(!files||!files.length){
-alert("पहले PDF चुनें।");
-return;
-}
-if(!window.pdfjsLib){
-alert("PDF library लोड नहीं हुई। Internet चालू करके Refresh करें।");
-return;
-}
-$("scanBtn").disabled=true;
-$("scanBtn").textContent="Scanning...";
-$("scanStatus").classList.remove("hidden");
-$("scanStatus").textContent="PDF पढ़ी जा रही है...";
+if(!files||!files.length){ alert("पहले PDF चुनें।"); return; }
+if(!window.pdfjsLib){ alert("PDF library लोड नहीं हुई। Internet चालू करके Refresh करें।"); return; }
+$("scanBtn").disabled=true; $("scanBtn").textContent="Scanning...";
+scannedOrders=[]; multipleOrderGroups=[];
+["exportScanBtn","wordListBtn","selectAllBtn","deselectAllBtn","saveMultipleBtn","save15DaysBtn","unusualReportBtn"].forEach(id=>$(id).disabled=true);
+$("scanStatus").classList.remove("hidden"); $("scanStatus").textContent="PDF पढ़ी जा रही है...";
 $("scanResults").innerHTML="";
 const found=[];
 try{
-for(const file of files){
-if(file.type!=="application/pdf"&&!file.name.toLowerCase().endsWith(".pdf"))continue;
-const data=new Uint8Array(await file.arrayBuffer());
-const pdf=await pdfjsLib.getDocument({data}).promise;
-for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
-const page=await pdf.getPage(pageNo);
-const content=await page.getTextContent();
-const order=extractOrderFromPage(
-content.items,pageNo,file.name
-);
-if(order.name||order.orderNo||order.pincode){
-found.push(order);
+ for(const file of files){
+  if(file.type!=="application/pdf"&&!file.name.toLowerCase().endsWith(".pdf")) continue;
+  const data=new Uint8Array(await file.arrayBuffer());
+  const pdf=await pdfjsLib.getDocument({data}).promise;
+  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+   const page=await pdf.getPage(pageNo); const content=await page.getTextContent();
+   const order=extractOrderFromPage(content.items,pageNo,file.name);
+   if(order.name||order.orderNo||order.pincode){
+    order.wrongMatch=matchWrongCustomer(order);
+    order.selected=!order.wrongMatch;
+    order.multipleCount=1;
+    found.push(order);
+    // Update the dashboard while scanning so a PINCODE alert appears as soon as a page is parsed.
+    scannedOrders=deduplicateScannedOrders(found);
+    findDuplicates(scannedOrders);
+    multipleOrderGroups=buildMultipleOrderGroups(scannedOrders);
+    refresh15DayAlerts(); // Check each newly parsed PDF order immediately against active 15-day records.
+    const liveCounts=new Map();
+    multipleOrderGroups.forEach(g=>g.orders.forEach(o=>liveCounts.set(o.orderNo,g.orderCount)));
+    scannedOrders.forEach(o=>o.multipleCount=liveCounts.get(o.orderNo)||1);
+    renderScannedOrders();
+    $("scanStatus").textContent=`Scanning... ${scannedOrders.length} अलग Orders • PINCODE MATCH ALERT: ${scannedOrders.filter(x=>x.wrongMatch).length}`;
+   }
+  }
+ }
+ const unique=deduplicateScannedOrders(found);
+ const removed=found.length-unique.length;
+ scannedOrders=unique;
+ findDuplicates(scannedOrders);
+ scannedOrders.forEach(o=>{o.wrongMatch=matchWrongCustomer(o); if(typeof o.selected!=="boolean")o.selected=!o.wrongMatch;});
+ multipleOrderGroups=buildMultipleOrderGroups(scannedOrders);
+ const byOrder=new Map();
+ multipleOrderGroups.forEach(g=>g.orders.forEach(o=>byOrder.set(o.orderNo,g.orderCount)));
+ scannedOrders.forEach(o=>o.multipleCount=byOrder.get(o.orderNo)||1);
+ if(!scannedOrders.length){
+  $("scanStatus").textContent="इस PDF से पढ़ने योग्य ऑर्डर टेक्स्ट नहीं मिला। अगर PDF फोटो/स्कैन है तो OCR की जरूरत होगी।";
+  ["exportScanBtn","wordListBtn","selectAllBtn","deselectAllBtn","saveMultipleBtn","save15DaysBtn","unusualReportBtn"].forEach(id=>$(id).disabled=true);
+  return;
+ }
+ ["exportScanBtn","wordListBtn","selectAllBtn","deselectAllBtn","unusualReportBtn"].forEach(id=>$(id).disabled=false);
+ $("saveMultipleBtn").disabled=multipleOrderGroups.length===0;
+ $("save15DaysBtn").disabled=!scannedOrders.some(o=>o.selected);
+ refresh15DayAlerts();
+ renderScannedOrders();
+ $("scanStatus").textContent=`कुल ${scannedOrders.length} अलग Orders • ${removed} repeated PDF pages हटाए • PINCODE MATCH ALERT: ${scannedOrders.filter(o=>o.wrongMatch).length} • Multiple Order Customers: ${multipleOrderGroups.length}`;
+}catch(error){ $("scanStatus").textContent="PDF पढ़ने में समस्या: "+error.message; }
+finally{ $("scanBtn").disabled=false; $("scanBtn").textContent="PDF से Orders निकालें"; }
 }
+function saved15RecordTimes(record){
+ const savedAt=Number(record.savedAt||record.savedAtMs||0) || (record.saveDate?Date.parse(record.saveDate):0);
+ const expiresAt=Number(record.expiresAt||0) || (savedAt ? savedAt + 15*24*60*60*1000 : 0);
+ return {savedAt,expiresAt,active:!!expiresAt && Date.now()<expiresAt,daysRemaining:expiresAt?Math.max(0,Math.ceil((expiresAt-Date.now())/(24*60*60*1000))):0};
 }
+function refresh15DayAlerts(){
+ const now=Date.now();
+ repeat15Alerts=[];
+ for(const order of scannedOrders){
+  const pin=String(order.pincode||'').replace(/\D/g,'');
+  const addr=normalizeCustomerAddress(order.address);
+  if(!/^\d{6}$/.test(pin)) continue;
+  for(const saved of saved15Customers){
+   const t=saved15RecordTimes(saved);
+   if(!t.active) continue;
+   if(String(saved.orderNo||'')===String(order.orderNo||'')) continue;
+   const savedPin=String(saved.pincode||'').replace(/\D/g,'');
+   if(savedPin!==pin) continue;
+   const savedAddr=normalizeCustomerAddress(saved.address);
+   if(addr && savedAddr && addr===savedAddr){
+    repeat15Alerts.push({type:'repeat',order,saved,daysRemaining:t.daysRemaining,savedAt:t.savedAt});
+   }else{
+    repeat15Alerts.push({type:'possible',order,saved,daysRemaining:t.daysRemaining,savedAt:t.savedAt});
+   }
+  }
+ }
 }
-if(!found.length){
-$("scanStatus").textContent=
-"इस PDF से पढ़ने योग्य ऑर्डर टेक्स्ट नहीं मिला। अगर PDF फोटो/स्कैन है तो OCR की जरूरत होगी।";
-scannedOrders=[];
-$("exportScanBtn").disabled=true;
-$("wordListBtn").disabled=true;
-return;
+function format15Date(value){
+ const d=new Date(value); return Number.isNaN(d.getTime())?'—':d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
 }
-findDuplicates(found);
-found.forEach(o=>{
-o.wrongMatch=matchWrongCustomer(o);
-});
-scannedOrders=found;
-$("wordListBtn").disabled=false;
-renderScannedOrders();
-}catch(error){
-$("scanStatus").textContent="PDF पढ़ने में समस्या: "+error.message;
-}finally{
-$("scanBtn").disabled=false;
-$("scanBtn").textContent="PDF से Orders निकालें";
+async function saveSelectedCustomers15Days(){
+ if(!saved15Ref){alert('Firebase Login/connection जरूरी है।');return;}
+ const selected=scannedOrders.filter(o=>o.selected);
+ if(!selected.length){alert('पहले कम से कम एक Order Select करें।');return;}
+ const btn=$('save15DaysBtn'); btn.disabled=true;
+ let saved=0,skipped=0;
+ try{
+  const snap=await saved15Ref.once('value');
+  const existing=[]; snap.forEach(ch=>{const v=ch.val();if(v&&typeof v==='object')existing.push(v);});
+  for(const o of selected){
+   const orderNo=String(o.orderNo||'').trim();
+   const pin=String(o.pincode||'').replace(/\D/g,'');
+   const address=String(o.address||'').trim();
+   if(!orderNo||!/^\d{6}$/.test(pin)||!address){skipped++;continue;}
+   const duplicate=existing.some(c=>String(c.orderNo||'').trim()===orderNo || (String(c.pincode||'').replace(/\D/g,'')===pin && normalizeCustomerAddress(c.address)===normalizeCustomerAddress(address) && saved15RecordTimes(c).active));
+   if(duplicate){skipped++;continue;}
+   const savedAt=Date.now();
+   const record={name:o.name||'',pincode:pin,address,orderNo,sku:o.sku||'',saveDate:format15Date(savedAt),savedAt,expiresAt:savedAt+15*24*60*60*1000,source:'PDF Order Scanner',shop:$('shopSelect').value||'NEHA SAREES'};
+   const ref=saved15Ref.push();
+   await ref.set(record);
+   existing.push(record); saved++;
+  }
+  alert(`15 Days Customers Saved: ${saved}\nDuplicate / Incomplete Orders Skipped: ${skipped}`);
+ }catch(error){alert('15 Days Save Error: '+friendlyFirebaseError(error));}
+ finally{btn.disabled=!scannedOrders.some(o=>o.selected);}
 }
+function render15DaySection(){
+ const q=($('search15Days')?.value||'').trim().toLowerCase();
+ const active=saved15Customers.filter(c=>saved15RecordTimes(c).active);
+ const expired=saved15Customers.filter(c=>!saved15RecordTimes(c).active);
+ const alerts=repeat15Alerts.filter(a=>[a.order.name,a.order.orderNo,a.order.pincode,a.order.address,a.saved.name,a.saved.orderNo].join(' ').toLowerCase().includes(q));
+ const records=saved15Customers.filter(c=>[c.name,c.pincode,c.address,c.orderNo,c.sku].join(' ').toLowerCase().includes(q));
+ return `<section class="dashboardSection"><div class="top"><h4>5. 15 DAYS SAVED CUSTOMERS</h4><span class="sectionCount">${saved15Customers.length} Total</span></div>
+ <div class="scanSummary"><div><span class="muted">ACTIVE</span><b>${active.length}</b></div><div><span class="muted">EXPIRED HISTORY</span><b>${expired.length}</b></div><div><span class="muted">REPEAT / POSSIBLE ALERTS</span><b>${repeat15Alerts.length}</b></div></div>
+ <input class="dashboardSearch" id="search15Days" placeholder="Search saved customer, PIN, order..." value="${esc(q)}" oninput="renderScannedOrders()">
+ ${alerts.map(a=>`<div class="${a.type==='repeat'?'repeat15Alert':'possible15Alert'}"><b>${a.type==='repeat'?'15 DAYS REPEAT CUSTOMER ALERT':'15 DAYS POSSIBLE MATCH ALERT'}</b><p>Previous Order: ${esc(a.saved.orderNo||'—')}<br>New Order: ${esc(a.order.orderNo||'—')}<br>Customer Name: ${esc(a.saved.name||'—')}<br>PINCODE: ${esc(a.order.pincode||'—')}<br>Address: ${esc(a.saved.address||'—')}<br>Save Date: ${esc(a.saved.saveDate||format15Date(a.savedAt))}<br>Days Remaining: ${a.daysRemaining}</p></div>`).join('')}
+ ${records.map(c=>{const t=saved15RecordTimes(c);return `<div class="saved15Card ${t.active?'':'expired'}"><b>${esc(c.name||'Name not found')}</b> <span class="tag ${t.active?'good':'warn'}">${t.active?'ACTIVE • '+t.daysRemaining+' DAYS LEFT':'EXPIRED'}</span><p>PINCODE: ${esc(c.pincode||'—')}<br>Address: ${esc(c.address||'—')}<br>Previous Order: ${esc(c.orderNo||'—')}<br>SKU: ${esc(c.sku||'—')}<br>Save Date: ${esc(c.saveDate||'—')}<br>${t.active?'Expires: '+format15Date(t.expiresAt):'Expired: '+format15Date(t.expiresAt)}</p></div>`;}).join('')}
+ ${!records.length&&!alerts.length?'<div class="empty">15 Days Saved Customers नहीं हैं।</div>':''}</section>`;
+}
+
+function orderSearchMatch(o,q){
+ if(!q)return true;
+ return [o.name,o.orderNo,o.pincode,o.address,o.sku,o.courier,o.awb,o.fileName].some(v=>String(v||"").toLowerCase().includes(q));
 }
 function renderScannedOrders(){
-    // स्क्रीन पर केवल उन ऑर्डर्स को दिखाएँ जिनके 2 या उससे ज्यादा
-    // ऑर्डर एक ही ग्राहक + PIN + एक ही साड़ी के हैं।
-    const duplicateList = scannedOrders.filter(o => o.duplicateCount >= 2);
-    const wrongOrders = scannedOrders.filter(o => o.wrongMatch).length;
-    $("scanStatus").textContent =
-        `कुल ${scannedOrders.length} Orders मिले • Wrong Customer Match: ${wrongOrders} • Multiple Orders: ${duplicateList.length}`;
-    $("scanStatus").className =
-        "status " + (wrongOrders || duplicateList.length ? "" : "ok");
-    $("exportScanBtn").disabled = scannedOrders.length === 0;
-    if(!duplicateList.length){
-        $("scanResults").innerHTML = `
-        <div class="scanSummary">
-          <div><span class="muted">Total Orders</span><b>${scannedOrders.length}</b></div>
-          <div><span class="muted">Wrong Customer</span><b>${wrongOrders}</b></div>
-          <div><span class="muted">Multiple Orders</span><b>0</b></div>
-        </div>
-        <div class="empty">2 या उससे ज्यादा ऑर्डर वाला कोई ग्राहक नहीं मिला।</div>`;
-        return;
-    }
-    $("scanResults").innerHTML = `
-    <div class="scanSummary">
-      <div><span class="muted">Total Orders</span><b>${scannedOrders.length}</b></div>
-      <div><span class="muted">Wrong Customer</span><b>${wrongOrders}</b></div>
-      <div><span class="muted">Multiple Orders</span><b>${duplicateList.length}</b></div>
-    </div>
-    ` + duplicateList.map((o,i) => `
-      <div class="scanCard duplicate">
-        <div class="top">
-          <b>${i+1}. ${esc(o.name || "Name not found")}</b>
-          <span class="muted">Page ${o.page} • ${esc(o.fileName)}</span>
-        </div>
-        <span class="tag warn">⚠ Same customer + PIN + Saree: ${o.duplicateCount} orders</span>
-        ${o.wrongMatch ? '<span class="tag bad">⚠ Existing Wrong Customer Match</span>' : ''}
-        <p class="pin">PIN: ${esc(o.pincode || "Not found")}   |   SKU: ${esc(o.sku || "Not found")}</p>
-        <p><b>Address:</b> ${esc(o.address || "Not found")}</p>
-        <p><b>Order No:</b> ${esc(o.orderNo || "Not found")}</p>
-        <p><b>AWB:</b> ${esc(o.awb || "Not found")}   <b>Courier:</b> ${esc(o.courier || "Not found")}</p>
-        ${o.wrongMatch ? `<p class="muted">Database में मिला Wrong Customer: ${esc(o.wrongMatch.name)} • ${esc(o.wrongMatch.reason || "Reason not entered")}</p>` : ""}
-      </div>
-    `).join("");
+ const activeSearchId=document.activeElement && document.activeElement.id;
+ const activeSearchPos=(document.activeElement && typeof document.activeElement.selectionStart==="number")?document.activeElement.selectionStart:null;
+ const selected=scannedOrders.filter(o=>o.selected).length;
+ const dontSend=scannedOrders.length-selected;
+ const pinMatches=scannedOrders.filter(o=>o.wrongMatch);
+ const multiple=scannedOrders.filter(o=>o.multipleCount>=2);
+ const qAll=($("searchAllOrders")?.value||"").trim().toLowerCase();
+ const qPin=($("searchPinAlerts")?.value||"").trim().toLowerCase();
+ const qMulti=($("searchMultipleCustomers")?.value||"").trim().toLowerCase();
+ const qChoice=($("searchSendChoice")?.value||"").trim().toLowerCase();
+ const card=(o,i)=>`<div class="scanCard ${o.wrongMatch?'wrong':o.multipleCount>=2?'duplicate':''} ${o.selected?'selected':'notSelected'}">
+  <div class="top"><b>${i+1}. ${esc(o.name||"Name not found")}</b><label class="orderSelect"><input type="checkbox" ${o.selected?'checked':''} onchange="setOrderSelection(${scannedOrders.indexOf(o)},this.checked)"> ${o.selected?"SEND":"DON'T SEND"}</label></div>
+  <div><span class="tag ${o.wrongMatch?'bad':'good'}">${o.wrongMatch?'PINCODE MATCH ALERT':'NO PINCODE MATCH'}</span>
+  <span class="tag ${o.multipleCount>=2?'warn':'good'}">${o.multipleCount>=2?'MULTIPLE ORDERS: '+o.multipleCount:'SINGLE ORDER'}</span>
+  ${o.duplicateCount>=2?'<span class="tag warn">Same SKU Orders: '+o.duplicateCount+'</span>':''}</div>
+  <p><b>Order Number:</b> ${esc(o.orderNo||'Not found')} &nbsp; <b>PINCODE:</b> <span class="pin">${esc(o.pincode||'Not found')}</span></p>
+  <p><b>Address:</b> ${esc(o.address||'Not found')}</p>
+  <p><b>SKU / Saree:</b> ${esc(o.sku||'Not found')}</p>
+  <p><b>Courier:</b> ${esc(o.courier||'Not found')} &nbsp; <b>AWB:</b> ${esc(o.awb||'Not found')}</p>
+  <p class="muted">PDF: ${esc(o.fileName||'')} • Page: ${o.page||''}</p>
+  ${o.wrongMatch?`<div class="status">⚠ PINCODE MATCH ALERT — Database Record: <b>${esc(o.wrongMatch.name||'')}</b> • PIN: ${esc(o.wrongMatch.pincode||'')}<br>Address: ${esc(o.wrongMatch.address||'')}<br>Reason: ${esc(o.wrongMatch.reason||'Not entered')} • Date: ${esc(o.wrongMatch.date||'')}</div>`:''}
+ </div>`;
+ const all=scannedOrders.filter(o=>orderSearchMatch(o,qAll));
+ const pins=pinMatches.filter(o=>orderSearchMatch(o,qPin));
+ const multis=multipleOrderGroups.filter(g=>[g.name,g.pincode,g.address,g.orderNumbers.join(' '),g.skuDetails.map(x=>x.sku).join(' ')].join(' ').toLowerCase().includes(qMulti));
+ const choices=scannedOrders.filter(o=>((o.selected?'send':'dont send')+' '+[o.name,o.orderNo,o.pincode,o.sku].join(' ')).toLowerCase().includes(qChoice));
+ $("scanResults").innerHTML=`
+ <div class="scanSummary">
+  <div><span class="muted">ALL SCANNED ORDERS</span><b>${scannedOrders.length}</b></div>
+  <div><span class="muted">PINCODE MATCH ALERTS</span><b>${pinMatches.length}</b></div>
+  <div><span class="muted">MULTIPLE ORDER CUSTOMERS</span><b>${multipleOrderGroups.length}</b></div>
+  <div><span class="muted">SELECTED / SEND</span><b>${selected}</b></div>
+  <div><span class="muted">DON'T SEND</span><b>${dontSend}</b></div>
+ </div>
+ <section class="dashboardSection"><div class="top"><h4>1. ALL SCANNED ORDERS</h4><span class="sectionCount">${all.length} / ${scannedOrders.length}</span></div><input class="dashboardSearch" id="searchAllOrders" placeholder="Search all orders..." value="${esc(qAll)}" oninput="renderScannedOrders()">${all.length?all.map(o=>card(o,scannedOrders.indexOf(o))).join(''):'<div class="empty">कोई Order नहीं मिला।</div>'}</section>
+ <section class="dashboardSection"><div class="top"><h4>2. PINCODE MATCH ALERTS</h4><span class="sectionCount">${pins.length} / ${pinMatches.length}</span></div><input class="dashboardSearch" id="searchPinAlerts" placeholder="Search PINCODE alerts..." value="${esc(qPin)}" oninput="renderScannedOrders()">${pins.length?pins.map(o=>card(o,scannedOrders.indexOf(o))).join(''):'<div class="empty">कोई PINCODE match नहीं मिला।</div>'}</section>
+ <section class="dashboardSection"><div class="top"><h4>3. MULTIPLE ORDER CUSTOMERS</h4><span class="sectionCount">${multis.length} / ${multipleOrderGroups.length}</span></div><input class="dashboardSearch" id="searchMultipleCustomers" placeholder="Search multiple order customers..." value="${esc(qMulti)}" oninput="renderScannedOrders()">${multis.length?multis.map(g=>`<div class="scanCard duplicate"><b>${esc(g.name)}</b><p>PIN: ${esc(g.pincode)} • ${g.orderCount} अलग Orders</p><p>Address: ${esc(g.address)}</p><p>Order Numbers: ${g.orderNumbers.map(esc).join(', ')}</p><p>SKU: ${g.skuDetails.map(x=>esc(x.sku||'Not found')+' ('+x.orders.length+')').join(' • ')}</p></div>`).join(''):'<div class="empty">2 या अधिक अलग Orders वाला Customer नहीं मिला।</div>'}</section>
+ <section class="dashboardSection"><div class="top"><h4>4. SELECTED / DON'T SEND ORDERS</h4><span class="sectionCount">${choices.length} / ${scannedOrders.length}</span></div><input class="dashboardSearch" id="searchSendChoice" placeholder="Search by selection, name, order, PIN..." value="${esc(qChoice)}" oninput="renderScannedOrders()">${choices.length?choices.map(o=>card(o,scannedOrders.indexOf(o))).join(''):'<div class="empty">कोई Order नहीं मिला।</div>'}</section>${render15DaySection()}`;
+ if(activeSearchId && $(activeSearchId)){
+  $(activeSearchId).focus();
+  if(activeSearchPos!==null && $(activeSearchId).setSelectionRange) $(activeSearchId).setSelectionRange(activeSearchPos,activeSearchPos);
+ }
+}
+function setOrderSelection(index,checked){ if(!scannedOrders[index])return; scannedOrders[index].selected=!!checked; $("save15DaysBtn").disabled=!scannedOrders.some(o=>o.selected); renderScannedOrders(); }
+function setAllOrderSelection(checked){ scannedOrders.forEach(o=>o.selected=!!checked); $("save15DaysBtn").disabled=!scannedOrders.some(o=>o.selected); renderScannedOrders(); }
+async function saveMultipleOrderCustomers(){
+ if(!customerRef){alert("Firebase Login/connection जरूरी है।");return;}
+ if(!multipleOrderGroups.length){alert("2 या ज्यादा अलग Orders वाला Customer नहीं मिला।");return;}
+ const activeRef=customerRef; let saved=0, skipped=0;
+ const button=$("saveMultipleBtn"); button.disabled=true;
+ try{
+  const existingSnapshot=await activeRef.once('value');
+  const existingRecords=[];
+  existingSnapshot.forEach(child=>{const v=child.val();if(v&&typeof v==='object')existingRecords.push(v);});
+  for(const g of multipleOrderGroups){
+   const exists=existingRecords.some(c=>String(c.pincode||'')===String(g.pincode)&&normalize(c.name)===normalize(g.name)&&normalizeCustomerAddress(c.address)===normalizeCustomerAddress(g.address));
+   if(exists){skipped++;continue;}
+   const record={name:g.name,pincode:g.pincode,address:g.address,reason:'MULTIPLE ORDERS',orderCount:g.orderCount,orderNumbers:g.orderNumbers,skus:g.skuDetails.map(x=>({sku:x.sku,normalizedSku:normalizeSareeSKU(x.sku),orderNumbers:x.orders})),date:new Date().toLocaleDateString('en-IN'),source:'PDF Order Scanner'};
+   await activeRef.push().set(record); saved++;
+  }
+  alert(`Multiple Order Customers Saved: ${saved}\nपहले से मौजूद (Skip): ${skipped}`);
+ }catch(error){alert('Save Error: '+friendlyFirebaseError(error));}
+ finally{button.disabled=multipleOrderGroups.length===0;}
+}
+function exportUnusualOrdersReport(){
+ const rows=scannedOrders.filter(o=>o.wrongMatch||o.multipleCount>=2||o.duplicateCount>=2).map(o=>({"Customer Name":o.name,"Order Number":o.orderNo,"PINCODE":o.pincode,"Address":o.address,"SKU":o.sku,"Courier":o.courier,"AWB":o.awb,"PINCODE Match Alert":o.wrongMatch?'YES':'NO',"Multiple Orders":o.multipleCount||1,"Selected":o.selected?'SEND':"DON'T SEND","Wrong Customer Reason":o.wrongMatch?.reason||""}));
+ if(!rows.length){alert('कोई Unusual Order नहीं मिला।');return;}
+ if(typeof XLSX==='undefined'){alert('Excel library लोड नहीं हुई।');return;}
+ const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Unusual Orders'); XLSX.writeFile(wb,'Neha_Sarees_Unusual_Orders_Report.xlsx');
 }
 function exportScannedExcel(){
 if(!scannedOrders.length){
@@ -802,7 +973,10 @@ const rows=scannedOrders.map((o,i)=>({
 "SKU / Saree":o.sku,
 "AWB Number":o.awb,
 "Courier":o.courier,
-"Wrong Customer Match":o.wrongMatch?"YES":"NO",
+"Wrong Customer Match":o.wrongMatch?"PINCODE MATCH ALERT":"NO",
+"Wrong Customer Name":o.wrongMatch?(o.wrongMatch.name||""):"",
+"Selected Status":o.selected?"SEND":"DON'T SEND",
+"Multiple Order Status":o.multipleCount>=2?"MULTIPLE ORDERS":"SINGLE ORDER",
 "Matched Wrong Customer Reason":o.wrongMatch?(o.wrongMatch.reason||""):"",
 "Duplicate Order":o.duplicateCount>1?"YES":"NO",
 "Same Customer Orders":o.duplicateCount||1,
@@ -854,20 +1028,17 @@ function formatOrderListDate(value){
     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : value;
 }
 async function exportWordOrderList(){
-    if(!scannedOrders.length){
-        alert("पहले PDF scan करें।");
+    const selectedOrders=scannedOrders.filter(o=>o.selected);
+    if(!selectedOrders.length){
+        alert("पहले कम से कम एक Order को SEND के लिए Select करें।");
         return;
     }
     if(typeof docx === "undefined" || !docx.Document || !docx.Packer){
         alert("Word DOCX library लोड नहीं हुई। Internet connection जाँचकर दोबारा कोशिश करें।");
         return;
     }
-    const unusualOrders = scannedOrders.filter(o =>
-        o.duplicateCount >= 2 || !!o.wrongMatch
-    );
-    const normalOrders = scannedOrders.filter(o =>
-        !(o.duplicateCount >= 2 || !!o.wrongMatch)
-    );
+    // Shipping Order List में केवल user-selected Orders जाएँगे.
+    const normalOrders = selectedOrders;
     const shadowfax = normalOrders.filter(o =>
         /shadowfax/i.test(o.courier || "")
     );
@@ -892,7 +1063,7 @@ async function exportWordOrderList(){
     const pageWidth = isRoll ? 4252 : 11906;   // 75 mm (75.006 mm) / A4 width
     // Estimate a long custom roll from the actual order count. OOXML/Word
     // supports up to 22 inches (31680 twips) for a single page dimension.
-    const estimatedRollHeight = Math.max(2880, 2600 + scannedOrders.length * 600);
+    const estimatedRollHeight = Math.max(2880, 2600 + selectedOrders.length * 600);
     const pageHeight = isRoll ? Math.min(31680, estimatedRollHeight) : 16838; // dynamic roll / A4
     const margin = isRoll ? 20 : 1020;         // 0.35 mm / 18 mm
     const fontSize = isRoll ? 17 : 24;         // half-points: 8.5 pt / 12 pt
@@ -951,7 +1122,7 @@ async function exportWordOrderList(){
     para(`Date: ${chosenDate}`, {
         bold:true, center:true, after:isRoll ? 10 : 60, keepNext:true
     });
-    para(`TOTAL: ${normalOrders.length} ORDERS`, {
+    para(`TOTAL SELECTED: ${normalOrders.length} ORDERS`, {
         bold:true, center:true, size:isRoll ? 20 : 28,
         after:isRoll ? 10 : 60, keepNext:true
     });
@@ -973,31 +1144,7 @@ async function exportWordOrderList(){
         addCourierSection("OTHER / COURIER NOT IDENTIFIED", otherCourier);
     }
 
-    // Keep Unusual Orders on the same continuous roll; do not force a page break.
-    para(`UNUSUAL ORDERS – DO NOT SEND (${unusualOrders.length})`, {
-        bold:true, center:true, color:"A00000", size:isRoll ? 20 : 28,
-        before:isRoll ? 100 : 260, after:isRoll ? 45 : 140,
-        keepNext:true, bottomBorder:true
-    });
-    if(!unusualOrders.length){
-        para("कोई Unusual Order नहीं मिला।", {after:isRoll ? 30 : 100});
-    } else {
-        unusualOrders.forEach((o,i)=>{
-            const reasons=[];
-            if(o.duplicateCount >= 2) reasons.push(`Same Customer + PIN + Saree (${o.duplicateCount} Orders)`);
-            if(o.wrongMatch) reasons.push("Already in Wrong Customer Database");
-            para(`${i+1}. ORDER: ${maskOrderNumber(o.orderNo)}`, {
-                bold:true, after:0, keepNext:true
-            });
-            para(`   AWB: ${o.awb || "AWB Not Found"}`, {
-                after:0, keepNext:true
-            });
-            para(reasons.join(" • "), {
-                color:"A00000", size:isRoll ? 15 : 20,
-                after:isRoll ? 65 : 140
-            });
-        });
-    }
+    // Unusual orders are exported separately; never append them to the shipping list.
 
     const document = new Document({
         creator: shopName,
